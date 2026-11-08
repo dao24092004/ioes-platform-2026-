@@ -28,6 +28,10 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login", "/register", "/refresh", "/error").permitAll()
+                // WebAuthn đăng nhập là luồng public — người dùng chưa có token
+                // khi bắt đầu ceremony. Endpoint đăng ký / quản lý passkey vẫn
+                // yêu cầu Bearer token (không nằm trong danh sách permitAll).
+                .requestMatchers("/webauthn/login/options", "/webauthn/login").permitAll()
                 // The admin directory is role-gated, not merely authenticated. The
                 // authorities JwtAuthenticationFilter grants are the raw role claim
                 // ("admin", "super_admin"), with no ROLE_ prefix, so this matches on

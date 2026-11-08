@@ -90,6 +90,19 @@ verification:
   email-token-expiration: 86400000   # 24 hours
   reset-token-expiration: 3600000    # 1 hour
 
+# WebAuthn / Passkey Configuration
+# RP ID và origin phải khớp với domain thật của web app — browser sẽ từ chối
+# credential nếu rpId không thuộc domain đang mở. `localhost` được miễn yêu cầu
+# Secure Context nên dùng được cho môi trường dev.
+webauthn:
+  rp:
+    id: ${WEBAUTHN_RP_ID:localhost}
+    name: ${WEBAUTHN_RP_NAME:IOES}
+  origins: ${WEBAUTHN_ORIGINS:http://localhost:8080}
+  # Challenge chỉ sống trong 5 phút — đủ cho người dùng bấm xác nhận trên thiết bị.
+  challenge-ttl-seconds: ${WEBAUTHN_CHALLENGE_TTL:300}
+  timeout-ms: ${WEBAUTHN_TIMEOUT_MS:60000}
+
 # Management
 management:
   endpoints:

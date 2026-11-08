@@ -6,6 +6,7 @@ import com.ioes.auth.interfaces.rest.dto.AuthResponse;
 import com.ioes.auth.interfaces.rest.dto.LoginRequest;
 import com.ioes.auth.interfaces.rest.dto.RegisterRequest;
 import com.ioes.auth.interfaces.rest.dto.UserResponse;
+import com.ioes.auth.interfaces.rest.support.ClientIpResolver;
 import com.ioes.common.dto.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -27,6 +28,7 @@ import java.util.UUID;
 public class AuthController {
 
     private final AuthUseCase authUseCase;
+    private final ClientIpResolver clientIpResolver;
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<UserResponse>> register(@Valid @RequestBody RegisterRequest request) {
@@ -56,7 +58,7 @@ public class AuthController {
         AuthUseCase.LoginCommand command = new AuthUseCase.LoginCommand(
                 request.email(),
                 request.password(),
-                getClientIp(httpRequest)
+                clientIpResolver.resolve(httpRequest)
         );
 
         AuthUseCase.LoginResult result = authUseCase.login(command);
@@ -123,17 +125,6 @@ public class AuthController {
                 user.isEmailVerified(),
                 user.getCreatedAt()
         );
-    }
-
-    private String getClientIp(HttpServletRequest request) {
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getHeader("X-Real-IP");
-        }
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getRemoteAddr();
-        }
-        return ip;
     }
 
     public record RefreshTokenRequest(String refreshToken) {}

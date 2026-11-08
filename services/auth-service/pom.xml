@@ -73,6 +73,17 @@
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
+        <!--
+            WebAuthn (FIDO2 / Passkey). Chỉ lấy webauthn4j-core — KHÔNG dùng
+            webauthn4j-spring-security*: repo xác thực bằng JWT filter riêng
+            (config/JwtAuthenticationFilter.java) chứ không đi qua
+            AuthenticationManager của Spring Security.
+        -->
+        <dependency>
+            <groupId>com.webauthn4j</groupId>
+            <artifactId>webauthn4j-core</artifactId>
+            <version>${webauthn4j.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>com.ioes</groupId>
