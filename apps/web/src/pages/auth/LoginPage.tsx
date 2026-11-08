@@ -5,6 +5,7 @@ import { useAuthStore } from '@/app/store/authStore';
 import { Button, Input } from '@/components/common';
 import { authApi } from '@/services/api/auth.api';
 import { ApiError } from '@/config/api.config';
+import { usePasskeyLoginFlow, usePasskeySupport } from '@/hooks/usePasskeys';
 import type { User } from '@/types/db';
 
 /**
@@ -66,6 +67,10 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const { supported: passkeySupported } = usePasskeySupport();
+  const { start: startPasskeyLogin, error: passkeyError } = usePasskeyLoginFlow();
+  const [isPasskeyLoading, setIsPasskeyLoading] = useState(false);
+
   /**
    * Đăng nhập thật qua auth-service.
    *
@@ -103,6 +108,27 @@ export default function LoginPage() {
     setEmail(account.email);
     setPassword(account.password);
     void signIn(account.email, account.password);
+  };
+
+  /**
+   * Đăng nhập bằng passkey.
+   *
+   * Cần email trước vì backend dùng email để tìm passkey đã đăng ký — server
+   * trả về options kèm `allowCredentials`, rồi trình duyệt mới hỏi người dùng
+   * xác nhận.
+   */
+  const handlePasskeyLogin = async () => {
+    if (!email.trim()) {
+      setError(t('auth.passkey.loginRequiresEmail'));
+      return;
+    }
+    setError('');
+    setIsPasskeyLoading(true);
+    try {
+      await startPasskeyLogin(email);
+    } finally {
+      setIsPasskeyLoading(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -239,9 +265,9 @@ export default function LoginPage() {
 
           {/* Login Form */}
           <form onSubmit={handleSubmit} className="space-y-5">
-            {error && (
+            {(error || passkeyError) && (
               <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl">
-                <p className="text-sm text-red-600 dark:text-red-400 text-center">{error}</p>
+                <p className="text-sm text-red-600 dark:text-red-400 text-center">{error || passkeyError}</p>
               </div>
             )}
             <Input
@@ -298,6 +324,25 @@ export default function LoginPage() {
               ) : t('auth.login')}
             </Button>
           </form>
+
+          {/* Passkey — phương thức đăng nhập thứ hai, không thay thế mật khẩu.
+              Ẩn hẳn khi trình duyệt không hỗ trợ WebAuthn. */}
+          {passkeySupported && (
+            <div className="mt-4">
+              <Button
+                variant="secondary"
+                fullWidth
+                onClick={() => void handlePasskeyLogin()}
+                disabled={isPasskeyLoading || isLoading}
+              >
+                <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 14l9-5-9-5-9 5 9 5z"/>
+                  <path d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/>
+                </svg>
+                {isPasskeyLoading ? t('auth.passkey.loginButtonPending') : t('auth.passkey.loginButton')}
+              </Button>
+            </div>
+          )}
 
           {/* Divider */}
           <div className="flex items-center gap-4 my-6">

@@ -5,6 +5,13 @@ import StudentLayout from '@/components/layout/StudentLayout';
 import { Card } from '@/components/common/Card';
 import { StatCard } from '@/components/common/StatCard';
 import { authApi } from '@/services/api/auth.api';
+import {
+  useDeletePasskey,
+  usePasskeyList,
+  usePasskeySupport,
+  useRegisterPasskey,
+  toPasskeyErrorMessage,
+} from '@/hooks/usePasskeys';
 
 type Tab = 'overview' | 'edit' | 'achievements' | 'security';
 
@@ -33,6 +40,34 @@ const ProfilePage: React.FC = () => {
     },
     onError: () => setPwError('Đổi mật khẩu thất bại. Kiểm tra lại mật khẩu hiện tại.'),
   });
+
+  // ---- Passkey ----
+  const { supported: passkeySupported } = usePasskeySupport();
+  const { data: passkeys, isLoading: passkeysLoading } = usePasskeyList();
+  const registerPasskey = useRegisterPasskey();
+  const deletePasskey = useDeletePasskey();
+  const [passkeyMessage, setPasskeyMessage] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+
+  const handleAddPasskey = async () => {
+    setPasskeyMessage(null);
+    try {
+      await registerPasskey.mutateAsync();
+      setPasskeyMessage({ tone: 'ok', text: t('auth.passkey.added') });
+    } catch (err) {
+      setPasskeyMessage({ tone: 'err', text: toPasskeyErrorMessage(err) });
+    }
+  };
+
+  const handleRemovePasskey = async (id: string) => {
+    setPasskeyMessage(null);
+    if (!window.confirm(t('auth.passkey.removeConfirm'))) return;
+    try {
+      await deletePasskey.mutateAsync(id);
+      setPasskeyMessage({ tone: 'ok', text: t('auth.passkey.removed') });
+    } catch (err) {
+      setPasskeyMessage({ tone: 'err', text: toPasskeyErrorMessage(err) });
+    }
+  };
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'overview', label: t('student.profile.tabs.overview') },
@@ -155,6 +190,80 @@ const ProfilePage: React.FC = () => {
 
           {tab === 'security' && (
             <div className="max-w-2xl space-y-4">
+              {/* Passkey đặt TRÊN card đổi mật khẩu — passkey là phương thức
+                  đăng nhập được ưu tiên, nên người dùng thấy nó trước. */}
+              <Card padding="md">
+                <div className="flex items-start justify-between gap-4 mb-3">
+                  <div>
+                    <h3 className="font-bold text-slate-900 dark:text-white">{t('auth.passkey.title')}</h3>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                      {t('auth.passkey.description')}
+                    </p>
+                  </div>
+                  {passkeySupported && (
+                    <button
+                      type="button"
+                      onClick={() => void handleAddPasskey()}
+                      disabled={registerPasskey.isPending}
+                      className="shrink-0 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+                    >
+                      {registerPasskey.isPending ? t('auth.passkey.adding') : t('auth.passkey.add')}
+                    </button>
+                  )}
+                </div>
+
+                {passkeyMessage && (
+                  <p className={`text-sm mb-3 ${passkeyMessage.tone === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                    {passkeyMessage.text}
+                  </p>
+                )}
+
+                {!passkeySupported ? (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">{t('auth.passkey.unsupported')}</p>
+                ) : passkeysLoading ? (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Đang tải…</p>
+                ) : !passkeys || passkeys.length === 0 ? (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">{t('auth.passkey.empty')}</p>
+                ) : (
+                  <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {passkeys.map(pk => (
+                      <li key={pk.id} className="flex items-center justify-between gap-4 py-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-slate-900 dark:text-white text-sm truncate">
+                              {pk.label}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                              pk.backedUp
+                                ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                            }`}>
+                              {pk.backedUp ? t('auth.passkey.synced') : t('auth.passkey.notSynced')}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                            {t('auth.passkey.createdAt')}: {formatDate(pk.createdAt)} ·{' '}
+                            {t('auth.passkey.lastUsedAt')}:{' '}
+                            {pk.lastUsedAt ? formatDate(pk.lastUsedAt) : t('auth.passkey.neverUsed')}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleRemovePasskey(pk.id)}
+                          disabled={deletePasskey.isPending}
+                          aria-label={t('auth.passkey.remove')}
+                          className="shrink-0 p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50 transition-colors"
+                        >
+                          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a1 1 0 01-1 1H6a1 1 0 01-1-1V6h14zM10 11v6M14 11v6"/>
+                          </svg>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
               <Card padding="md">
                 <h3 className="font-bold text-slate-900 dark:text-white mb-3">Đổi mật khẩu</h3>
                 <form
@@ -221,6 +330,17 @@ const ActivityRow: React.FC<{ text: string; date: string }> = ({ text, date }) =
     </div>
   </li>
 );
+
+/** Định dạng ngày theo locale của trình duyệt, fallback về chuỗi gốc. */
+const formatDate = (value: string): string => {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+};
 
 const BookIcon = () => (<svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253" /></svg>);
 const AwardIcon = () => (<svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="8" r="6" /><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88" /></svg>);
