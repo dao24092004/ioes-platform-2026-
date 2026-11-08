@@ -407,6 +407,43 @@ Hệ thống thi trực tuyến tích hợp AI, hỗ trợ cá nhân hóa lộ t
 
 ---
 
+#### UC-002: Đăng Nhập Bằng Passkey (WebAuthn)
+
+| Thuộc Tính | Chi Tiết |
+|------------|----------|
+| **Use Case ID** | UC-002 |
+| **Use Case Name** | Đăng nhập bằng passkey (WebAuthn/FIDO2) |
+| **Actor** | Student / Instructor / Admin (đã đăng ký ít nhất 1 passkey) |
+| **Description** | User đăng nhập bằng passkey đã lưu trên thiết bị (vân tay, Face ID, mã PIN) thay cho mật khẩu |
+| **Trigger** | User click "Đăng nhập bằng passkey" tại trang đăng nhập |
+| **Pre-condition** | User đã đăng nhập, đã đăng ký passkey trong trang hồ sơ → tab Bảo mật; trình duyệt hỗ trợ WebAuthn |
+| **Post-condition** | User có phiên đăng nhập (access + refresh token) giống luồng đăng nhập bằng mật khẩu |
+
+**Main Flow:**
+1. User nhập email và click "Đăng nhập bằng passkey"
+2. Hệ thống trả về challenge + danh sách passkey đã đăng ký của user
+3. Trình duyệt hiển thị hộp thoại xác nhận (vân tay / Face ID / mã PIN)
+4. User xác nhận
+5. Hệ thống kiểm tra chữ ký, challenge, origin và rpId
+6. Hệ thống kiểm tra sign counter không lùi (phát hiện credential bị clone)
+7. Hệ thống cấp access token + refresh token
+8. Hệ thống cập nhật `lastUsedAt` và `signCount` của passkey
+
+**Alternative Flow:**
+- 2a. Email không tồn tại hoặc user chưa có passkey → Hiển thị lỗi chung "Invalid email or passkey" (không tiết lộ email nào tồn tại)
+- 3a. User đóng hộp thoại → Không hiển thị lỗi, trở lại trạng thái ban đầu
+- 6a. Passkey đồng bộ qua cloud (`backedUp = true`) → Bỏ qua kiểm tra sign counter vì authenticator luôn trả counter = 0
+- 3b. Trình duyệt không hỗ trợ WebAuthn → Ẩn nút đăng nhập bằng passkey
+
+**Business Rules:**
+- BR-AUTH-07: Passkey là phương thức đăng nhập **thứ hai** — luồng đăng nhập bằng email + mật khẩu không thay đổi
+- BR-AUTH-08: Challenge chỉ dùng được một lần, hết hạn sau 5 phút
+- BR-AUTH-09: Tối đa 10 passkey mỗi tài khoản
+- BR-AUTH-10: Đăng nhập bằng passkey không tăng `failedLoginAttempts` (khác luồng mật khẩu)
+- BR-AUTH-11: Chỉ gỡ được passkey của chính mình
+
+---
+
 #### UC-010: Thi Trực Tuyến
 
 | Thuộc Tính | Chi Tiết |
@@ -468,6 +505,11 @@ Hệ thống thi trực tuyến tích hợp AI, hỗ trợ cá nhân hóa lộ t
 | BR-017 | Notification | User được chọn kênh nhận (email/push/sms) |
 | BR-018 | Data retention | Xóa data sau 2 năm không hoạt động |
 | BR-019 | Multi-tenant | Tách data theo organization |
+| BR-AUTH-07 | Passkey là phương thức đăng nhập thứ hai | Đăng nhập email + mật khẩu không thay đổi; passkey bổ sung |
+| BR-AUTH-08 | Challenge WebAuthn | Chỉ dùng một lần, hết hạn sau 5 phút |
+| BR-AUTH-09 | Giới hạn passkey | Tối đa 10 passkey mỗi tài khoản |
+| BR-AUTH-10 | Passkey không khoá tài khoản | Đăng nhập bằng passkey không tăng `failedLoginAttempts` |
+| BR-AUTH-11 | Gỡ passkey an toàn | Chỉ gỡ được passkey thuộc chính tài khoản đang đăng nhập |
 | BR-020 | Audit log | Mọi action quan trọng đều log |
 
 ---
