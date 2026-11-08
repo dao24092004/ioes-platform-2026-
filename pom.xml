@@ -36,6 +36,8 @@
         <spring-boot.version>3.3.0</spring-boot.version>
         <spring-cloud.version>2023.0.1</spring-cloud.version>
         <lombok.version>1.18.32</lombok.version>
+        <!-- WebAuthn (FIDO2 / Passkey) — xem docs/03-development/specs/2026-11-08-webauthn-passkey-login-spec.md -->
+        <webauthn4j.version>0.29.1.RELEASE</webauthn4j.version>
     </properties>
 
     <parent>
@@ -83,6 +85,23 @@
                             <artifactId>lombok</artifactId>
                         </exclude>
                     </excludes>
+                </configuration>
+            </plugin>
+            <!--
+                Fork javac ra tiến trình riêng.
+
+                Khi chạy javac in-process trên JDK 21, Lombok annotation processor
+                đụng lỗi "Cannot load from object array because \"this.hashes\" is null"
+                → build chết ở bước compile với thông báo vô nghĩa. Fork compiler
+                ra process riêng là cách ổn định nhất để tránh lỗi này, và nó
+                cũng là lý do các lệnh `mvn compile` trong repo này cần
+                `-Dmaven.compiler.fork=true`.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <fork>true</fork>
                 </configuration>
             </plugin>
         </plugins>
