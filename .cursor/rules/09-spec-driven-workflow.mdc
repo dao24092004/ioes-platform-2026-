@@ -1,0 +1,121 @@
+---
+description: Spec-driven workflow cho AI agent - chọn stage, gate, artifact, traceability (intent -> spec -> plan -> implement -> verify)
+globs: ["**/*"]
+alwaysApply: true
+---
+
+# Spec-Driven Workflow Rules
+
+Áp dụng cho mọi AI agent (Cursor/Claude Code/Copilot) làm việc trong repo này.
+Bổ sung cho `@/docs/01-business/PROJECT_RULES.md` (Golden Rule 1: không làm lan man).
+
+## 🧭 STEP 1 — Chọn stage, không phải chọn code
+
+Trước khi đọc code, phải xác định task thuộc stage nào. Bỏ qua stage
+nghĩa là bỏ qua việc hiểu bài toán.
+
+| Stage | Bắt buộc khi | Artifact | Vị trí |
+|-------|---------------|----------|--------|
+| **INTENT** | Yêu cầu mới, chưa rõ phạm vi, có rủi ro nghiệp vụ | `intent.md` | `docs/03-development/specs/<date>-<slug>-intent.md` |
+| **SPEC** | Đổi kiến trúc, thêm endpoint, đổi data model, >1 service bị chạm | `spec.md` | `docs/03-development/specs/<date>-<slug>-spec.md` |
+| **PLAN** | Task > 2 file hoặc > 1 ngày | `plan.md` | `docs/03-development/plans/<date>-<slug>.md` |
+| **IMPLEMENT** | Mọi thay đổi code | code + test | theo `08-folder-structure.mdc` |
+| **VERIFY** | Sau mỗi task, trước khi báo cáo | bằng chứng chạy thật | trong báo cáo cuối |
+
+**Sizing gate** (ước lượng trước khi làm):
+
+| Quy mô | Dấu hiệu | Stage tối thiểu |
+|--------|----------|-----------------|
+| **S** | ≤ 2 file, không đổi contract, không đổi schema | IMPLEMENT |
+| **M** | 3–8 file, 1 service, contract không đổi | PLAN |
+| **L** | > 8 file, ≥ 2 service, đổi schema/contract/event | SPEC + PLAN |
+| **XL** | Đổi kiến trúc, thêm service, chạm auth/grading | SPEC + PLAN + ADR |
+
+Quy tắc ưu tiên: **nghi ngờ thì lên 1 bậc**. Sai phía "làm nhiều hơn" rẻ hơn
+sai phía "làm thiếu rồi phải làm lại".
+
+## 🚦 STEP 2 — Gate (điểm chặn)
+
+- ❌ **Không viết code production khi chưa có SPEC/PLAN cho task L/M/XL.**
+- ❌ **Không tự thêm requirement** chưa có trong `BA_DOCUMENT.md` / spec đã duyệt.
+  Nếu phát hiện thiếu → ghi vào *Open questions* của spec, không tự bịa.
+- ❌ **Không đổi kiến trúc** mà không có ADR trong `docs/02-architecture/adr/`.
+- ❌ **Không tự chấp nhận deviation** khỏi `PROJECT_RULES.md`. Nếu buộc phải
+  lệch (ví dụ: quy tắc yêu cầu rate limiting nhưng platform chưa có cơ chế),
+  ghi rõ lệch đó vào PR description — không lặng lẽ bỏ qua.
+- ✅ Sửa spec khi phát hiện sai → cập nhật file spec, không sửa code cho khớp
+  với cách hiểu sai.
+
+## 🔗 STEP 3 — Traceability (bắt buộc)
+
+Mỗi hành vi được implement phải truy vết được về nguồn:
+
+```
+BA_DOCUMENT (BR-xx) → SPEC (FR-xx) → PLAN (Task N) → Test (TC-xx) → Commit
+```
+
+- ID theo quy ước: `BR-` (business), `FR-` (functional), `NFR-` (non-functional),
+  `R-` (requirement trong spec), `TC-` (test case), `DEC-` (decision), `ADR-`.
+- Task trong PLAN phải ghi rõ: **Requirement ID + file sẽ sửa + test nào chứng minh**.
+- Không có test → task chưa xong, dù code đã chạy.
+
+## 📐 STEP 4 — Cấu trúc artifact
+
+Thư mục cho một thay đổi có spec — dùng **file phẳng**, đúng convention hiện tại
+của repo (`docs/03-development/specs/2026-08-30-web-exam-profile-real-backend-design.md`):
+
+```
+docs/03-development/specs/
+├── 2026-08-30-web-exam-profile-real-backend-design.md   # spec
+├── 2026-11-08-enrollment-notification-intent.md         # intent
+└── 2026-11-08-enrollment-notification-spec.md           # spec
+
+docs/03-development/plans/
+└── 2026-11-08-enrollment-notification.md                 # plan
+```
+
+Đặt tên: `<YYYY-MM-DD>-<slug>` + hậu tố `-intent` / `-spec` / `-plan` khi cần phân
+biệt. PLAN nằng ở `plans/` vì 1 plan có thể phục vụ nhiều spec. Nghiên cứu khảo
+sát đặt ở `docs/03-development/research/<YYYY-MM-DD>-<slug>.md` — đây là nguồn dữ
+liệu đọc được, được spec trích dẫn.
+
+> Không tạo thư mục con mới trong `specs/` — `PROJECT_STRUCTURE.md` không cho
+> phép, và repo hiện đang dùng file phẳng.
+
+Quy tắc nội dung artifact:
+- Viết bằng tiếng Việt, giữ thuật ngữ kỹ thuật tiếng Anh.
+- Mọi khẳng định về hệ thống hiện tại phải kèm **đường dẫn file + dòng**.
+- Mọi điểm chưa chắc phải đánh dấu `[TBD]`, không đoán.
+- Không tạo thư mục mới ngoài `PROJECT_STRUCTURE.md`.
+
+## 📏 STEP 5 — Definition of Done cho AI agent
+
+Task chỉ được coi là xong khi **cả 5** đúng:
+
+1. Code đúng spec/plan, không thêm scope ngoài yêu cầu.
+2. Test mới viết và **đã chạy thật**, xanh (không chỉ "trông đúng").
+3. Lint + type-check + build pass cho service bị ảnh hưởng.
+4. Coverage không giảm; test theo đúng naming `should_X_When_Y`.
+5. Báo cáo có: file đã đổi, lệnh đã chạy, output thật, còn tồn đọng gì.
+
+Báo cáo phải **trung thực**: lệnh fail thì nói fail kèm output; chưa chạy thì
+nói chưa chạy. Không được báo "xong" khi còn lỗi.
+
+## 🔁 STEP 6 — Vòng lặp sửa
+
+- Lỗi test → sửa code, không sửa test để "cho xanh" trừ khi test sai (khi đó
+  ghi rõ lý do và cập nhật spec nếu requirement sai).
+- Phát hiện requirement sai → quay lại STEP 2, sửa spec, ghi `DEC-` nếu có đánh
+  đổi giữa các lựa chọn.
+- Vượt 3 vòng sửa mà vẫn fail → dừng, báo cáo nguyên nhân gốc và đề xuất hướng
+  xử lý, không đoán mò tiếp.
+
+## 📚 Nguồn tham chiếu
+
+Pattern lấy cảm hứng từ: GitHub Spec Kit (constitution + stage), BMAD Method
+(product→build), OpenSpec (proposal→specs→tasks), Superpowers (TDD bắt buộc),
+awesome-copilot (instruction theo file pattern).
+
+Chi tiết template: `@/docs/03-development/ai-spec-driven-workflow.md`
+
+Xem chi tiết: `@/docs/03-development/git-workflow.md`, `@/docs/03-development/code-review-checklist.md`

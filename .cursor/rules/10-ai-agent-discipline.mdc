@@ -1,0 +1,97 @@
+---
+description: AI agent discipline - doc file truoc khi sua, khong doan, verify bang lenh that, parallel reads, token budget
+globs: ["**/*"]
+alwaysApply: true
+---
+
+# AI Agent Discipline Rules
+
+Áp dụng cho Cursor/Claude Code/Copilot. Mục tiêu: agent cho ra code **đúng với
+repo thật**, không phải code "hợp lý về lý thuyết".
+
+## 🔍 1. Đọc trước, sửa sau
+
+Trước khi sửa 1 file:
+
+1. Mở file đó, đọc hết phần liên quan (không đoán nội dung từ tên file).
+2. Tìm 2–3 file "anh em" cùng loại để lấy convention (ví dụ: `exam.service.ts`
+   và `attempt.service.ts` trong cùng module).
+3. Kiểm tra config/dependency thật: `package.json`, `pom.xml`,
+   `requirements.txt`, `pyproject.toml` — **không giả định thư viện có sẵn**.
+4. Nếu cần mở rộng 1 file > 300 dòng, cân nhắc tách — nhưng **không refactor
+   ngoài phạm vi task**.
+
+Không bao giờ suy luận "chắc là có" cho: endpoint, env var, field trong DTO,
+tên event Kafka, hàm trong thư viện. Kiểm tra hoặc hỏi.
+
+## 🧱 2. Không đoán — 4 nguồn sự thật
+
+| Cần biết | Nguồn chuẩn (theo thứ tự) |
+|-----------|---------------------------|
+| Quy tắc | `docs/01-business/PROJECT_RULES.md` → `.cursor/rules/*.mdc` |
+| Cấu trúc | `docs/01-business/PROJECT_STRUCTURE.md` → `.cursor/rules/08-folder-structure.mdc` |
+| API hiện có | `docs/03-development/research/*-backend-endpoint-inventory.md` → grep trong service |
+| Lịch sử quyết định | `docs/02-architecture/adr/` |
+
+Sai lệch giữa tài liệu và code → **ghi lại**, không tự sửa để "cho khớp".
+Repo này đã có tiền lệ: `ExamService.list()` trả `[]` cho student kèm TODO
+(`docs/03-development/specs/2026-08-30-web-exam-profile-real-backend-design.md`).
+Agent phải đọc tới được các ghi chú đó, không chỉ đọc code.
+
+## ⚡ 3. Parallel reads, tuần tự khi phụ thuộc
+
+- Các lệnh độc lập (đọc 5 file, grep 3 pattern) → gọi song song.
+- Lệnh phụ thuộc kết quả trước (đọc file để biết tên service rồi mới đọc
+  service đó) → gọi tuần tự.
+- Vòng lặp search: đổi từ khóa gần đoán, tối đa 3 vòng rồi mới kết luận
+  "không có".
+
+## 🧪 4. Verify bằng lệnh thật
+
+| Kiểm tra | Lệnh |
+|----------|------|
+| TypeScript | `pnpm type-check` (trong `apps/web` hoặc service) |
+| Lint | `pnpm lint` |
+| Test JS | `pnpm test` / `pnpm vitest run <path>` |
+| Java | `cd services/<svc> && ./mvnw clean verify -DskipTests=false` |
+| Python | `pytest --cov=.` trong `services/ai-suite/<svc>` |
+| Build tất cả | `make build` |
+
+Caveat đã biết: `pnpm type-check` ở `apps/web` có **17 lỗi pre-existing** ở 5
+file không liên quan, và `exam.service.spec.ts` có 1 failure pre-existing
+(`docs/03-development/plans/2026-08-31-wave2-small-wins.md`). Phải phân biệt
+"lỗi của mình" với "lỗi có sẵn" và nói rõ trong báo cáo — không được để lỗi
+có sẵn che lỗi mới.
+
+**Không được báo "đã xong" nếu chưa chạy lệnh verify.** Đây là điều kiện
+bắt buộc của `@/docs/03-development/code-review-checklist.md`.
+
+## 🚦 5. Ranh giới hành động
+
+- ✅ Được: đọc file, sửa file trong repo, chạy lint/test/build, tạo nhánh
+  theo convention, viết spec/plan.
+- ⚠️ Cần hỏi trước: `git push`, `git commit`, tạo PR, xoá file, đổi config
+  hạ tầng (`infrastructure/`), sửa migration đã chạy, chạy lệnh phá huỷ
+  (`make db-reset`, `terraform destroy`).
+- ❌ Không: `git reset --hard`, `git push --force`, `git commit` vào
+  `main`/`develop`, xoá nhánh có người khác, tự đặt `Status: approved` cho
+  tài liệu nghiệp vụ, sửa file migration đã chạy.
+
+## 🧹 6. Token & context budget
+
+- Đọc có mục tiêu: `offset`/`limit` thay vì load cả file 2000 dòng.
+- Không paste lại nội dung file đã đọc vào báo cáo — trích dẫn
+  `path:line`.
+- Báo cáo: **kết quả + bằng chứng**, không kể lại quá trình suy nghĩ.
+- Khi có nhiều task: dùng todo list, cập nhật trạng thái sau mỗi task.
+
+## 🗣️ 7. Cách trả lời
+
+- Trả lời đúng câu hỏi, không làm thừa, không tự mở rộng scope.
+- Nếu yêu cầu thiếu thông tin quan trọng → hỏi **1 câu** tập trung, hoặc
+  đưa ra giả định được ghi rõ là giả định rồi tiếp tục.
+- Nêu rõ cái mình **không làm được** và lý do, thay vì im lặng.
+- Dùng `file:line` để trích dẫn, dùng đường dẫn đầy đủ khi nói về file.
+- Tiếng Việt cho nội dung tài liệu, giữ nguyên thuật ngữ kỹ thuật.
+
+Xem chi tiết: `@/docs/03-development/ai-spec-driven-workflow.md`

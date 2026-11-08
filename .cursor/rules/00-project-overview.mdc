@@ -24,10 +24,15 @@ alwaysApply: true
 - **Python/FastAPI:** `@/docs/03-development/coding-standards/python-styleguide.md`
 
 ## Workflow & Process
+- `@/docs/03-development/ai-spec-driven-workflow.md` - Quy trình intent → spec → plan → implement → verify
 - `@/docs/03-development/git-workflow.md` - GitFlow + Conventional Commits
 - `@/docs/03-development/code-review-checklist.md` - PR Review
 - `@/docs/03-development/testing-strategy.md` - Testing
 - `@/docs/02-architecture/service-boundaries.md` - Service Boundaries
+
+## AI Agent Rules (đọc trước khi code)
+- `.cursor/rules/09-spec-driven-workflow.mdc` - Chọn stage, gate, traceability (BẮT BUỘC)
+- `.cursor/rules/10-ai-agent-discipline.mdc` - Đọc trước khi sửa, verify bằng lệnh thật (BẮT BUỘC)
 
 ## 🚨 GOLDEN RULES (TUYỆT ĐỐI)
 1. **KHÔNG ĐƯỢC LÀM LAN MAN** - Mọi thứ phải theo đúng tài liệu đã được phê duyệt
