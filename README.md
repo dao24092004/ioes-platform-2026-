@@ -30,7 +30,10 @@ Nền tảng thi trực tuyến microservice cho các tổ chức giáo dục, g
 | Helm | ≥ 3.14 | [helm.sh](https://helm.sh) |
 | Terraform | ≥ 1.5 | [terraform.io](https://terraform.io) |
 
-### 1.2 Chạy lần đầu (5 phút)
+### 1.2 Chạy lần đầu (~2 phút)
+
+> ⭐ **1 lệnh chạy toàn bộ:** `bash scripts/run-all.sh`
+> (infra + 12 service + frontend + health check + smoke test)
 
 ```bash
 # 1. Clone & copy env
@@ -38,35 +41,20 @@ git clone <repo-url>
 cd ioes-platform-2026-
 cp .env.example .env
 
-# 2. Khởi động infrastructure (Postgres, Redis, MongoDB, Kafka, MinIO, Prometheus, Grafana, Jaeger)
-make setup-dev
-# Tương đương: cd infrastructure && docker-compose up -d
+# 2. CHAY TOAN BO DU AN (1 lenh — infra + 12 service + frontend)
+bash scripts/run-all.sh
 
-# 3. Đợi Postgres + MongoDB ready, sau đó tạo per-service databases + users
-make db-init
-# Tương đương: docker exec -i ioes-postgres psql -U ioes -d postgres \
-#                          < infrastructure/init-scripts/01-init-databases.sql
-
-# 4. Chạy migrations cho từng service (Flyway/JPA tự chạy khi service start)
-make migrate
-
-# 5. Build Java jars + khởi động toàn bộ application
-for s in discovery-service config-server api-gateway auth-service \
-         content-service analytics-service notification-service; do
-  (cd "services/$s" && mvn -q package -DskipTests)
-done
-./scripts/run-local-stack.sh   # 12 service + frontend, đúng thứ tự
-
-# 6. Kiểm tra
+# 3. Kiem tra
 make health-check
-./scripts/api-smoke-test.sh    # kỳ vọng: PASS=35 FAIL=0
-# (Thay cho các lệnh `make dev-node` / `dev-python` / `dev-frontend` cũ —
-#  `run-local-stack.sh` đã gộp Java + Node + Python + frontend về một lệnh.)
+./scripts/api-smoke-test.sh    # ky vong: PASS=35 FAIL=0
+
+# Tu dong dung toan bo:
+bash scripts/run-all.sh --stop
 ```
 
-> **Discovery & Config phải chạy trước tiên** — các service khác đăng ký với Eureka và load config từ Spring Cloud Config. `run-local-stack.sh` đã xử lý sẵn thứ tự này.
+> **Discovery & Config phải chạy trước tiên** — các service khác đăng ký với Eureka và load config từ Spring Cloud Config. `run-all.sh` đã xử lý sẵn thứ tự này.
 >
-> **Dừng toàn bộ:** `./scripts/run-local-stack.sh --stop`
+> **Dừng toàn bộ:** `bash scripts/run-all.sh --stop`
 >
 > 📖 Hướng dẫn đầy đủ (bảng port, xử lý sự cố, chạy từng service riêng):
 > [`docs/03-development/local-development-guide.md`](docs/03-development/local-development-guide.md)

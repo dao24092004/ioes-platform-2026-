@@ -190,6 +190,9 @@ build-python: ## Build Python services
 # DEVELOPMENT
 # ============================================
 .PHONY: dev dev-frontend dev-backend dev-java dev-node dev-python
+run: ## Run the ENTIRE project with one command (infra + 12 services + frontend)
+	@bash scripts/run-all.sh
+
 dev: ## Start all services in development mode
 	@echo "$(BLUE)=== Starting Development Mode ===$(NC)"
 	make docker-up

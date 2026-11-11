@@ -137,6 +137,37 @@ services:
 
 ## 4. Chạy toàn bộ dự án
 
+### 4.0. ⭐ Cách nhanh nhất — 1 lệnh
+
+```bash
+cd /home/minhdao/projects/team/ioes-platform-2026-
+bash scripts/run-all.sh
+```
+
+Script tự làm hết 8 bước: kiểm tra prerequisites → tạo `.env` → bật
+Docker infra → tạo database → build → khởi động 12 service + frontend →
+health check → smoke test. Xong sẽ in:
+
+```
+╔══════════════════════════════════════════════════════╗
+║  ✓ TOAN BO DU AN DANG CHAY THANH CONG                 ║
+╚══════════════════════════════════════════════════════╝
+```
+
+Mở **http://localhost:3000** là dùng được.
+
+```bash
+bash scripts/run-all.sh --skip-build   # bỏ build (đã build rồi)
+bash scripts/run-all.sh --no-test      # không chạy smoke test
+bash scripts/run-all.sh --status       # chỉ xem trạng thái hiện tại
+bash scripts/run-all.sh --stop         # dừng tất cả (app + Docker)
+```
+
+> Toàn bộ quy trình mất **~2 phút** từ lúc bắt đầu đến khi app sẵn sàng
+> (đã đo thật: 125s từ số 0, gồm cả thời gian chờ Eureka đồng bộ).
+
+### 4.1. Chạy từng bước thủ công
+
 ### 4.1. Bước 1 — Khởi động infrastructure
 
 ```bash
@@ -354,6 +385,9 @@ cd apps/web && pnpm dev
 
 | Triệu chứng | Nguyên nhân | Cách sửa |
 |---|---|---|
+| `docker compose up -d` abort với "container ioes-kafka is unhealthy" | Kafka cold-start cần ~60s, healthcheck không có `start_period` | `run-all.sh` tự retry 3 lần — nếu chạy tay thì chạy lại lần 2 |
+| API trả **500** ngay sau khi start | Gateway chưa refresh Eureka registry (`lb://` chưa có instance) | Chờ ~30s, hoặc dùng `run-all.sh` (đã có bước chờ route) |
+| API trả **503** "Unable to find instance" | Service chưa đăng ký Eureka | Kiểm tra http://localhost:9999/eureka/apps |
 | `make health-check` báo DOWN nhưng app vẫn chạy | Health check cũ dùng `grep -q "UP"` | Đã sửa — dùng `scripts/health-check.sh` (nhận 401/403 là UP) |
 | `EADDRINUSE :9005` | Service cũ còn chạy | `./scripts/run-local-stack.sh --stop` rồi chạy lại |
 | `connect ECONNREFUSED 127.0.0.1:5433` | Postgres container chưa sẵn sàng | `make docker-up` + đợi `pg_isready` OK |
@@ -380,7 +414,8 @@ make docker-up && make db-init && ./scripts/run-local-stack.sh
 
 | Script | Mục đích |
 |---|---|
-| `scripts/run-local-stack.sh` | Khởi động/dừng toàn bộ application |
+| `scripts/run-all.sh` | **⭐ Chạy toàn bộ dự án bằng 1 lệnh** (8 bước) |
+| `scripts/run-local-stack.sh` | Khởi động/dừng application (dùng bởi `run-all.sh`) |
 | `scripts/health-check.sh` | Health check 12 app service + 6 container infra |
 | `scripts/api-smoke-test.sh` | Smoke test 35 endpoint qua gateway |
 | `scripts/run-unit-tests.sh` | Chạy unit test cho exam-suite, blockchain-suite, common-node |
