@@ -1,0 +1,21 @@
+
+digraph G {
+  bgcolor="white";
+  fontname="Helvetica";
+  fontsize=11;
+  rankdir=TB;
+  splines=ortho;
+  nodesep=0.35;
+  ranksep=0.42;
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F5", color="#666666",
+        fontname="Helvetica", fontsize=10, margin="0.16,0.09", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#666666", arrowsize=0.75];
+
+  r1 [label="CODE THẬT — được thực thi\n· Business logic thuần: normalizeAnswers(), parseRawAnswer(), tính autoSubmitted, tính score\n· Guard / policy: role check, ownership check, ADMIN bypass\n· Key building & type mapping: ioes:exam:* key, enum → UPPERCASE\n· Controller routing: param forwarding, correlationId propagation", fillcolor="#DFF0D8", color="#3C763D"];
+  k1 [label="BỊ MOCK — ranh giới I/O, KHÔNG được kiểm chứng trong unit test\n· PostgreSQL / TypeORM: DataSource.transaction, EntityManager, Repository, QueryBuilder\n· Redis / ioredis: hset, hgetall, get, set, del, expire, eval\n· Dgraph HTTP client: GraphQL query\n· Kafka event publisher: publishSubmittedInTx, publishGradedInTx\n· MinIO / S3 storage: SigV4 URL generation, upload", fillcolor="#F2DCDB", color="#A94442"];
+  r1 -> k1 [style=dashed, color="#999999", label="  ranh giới mock"];
+
+  note [label="Hệ quả: unit test KHÔNG bắt được lỗi SQL/cột sai, lỗi Redis script,\nlỗi GraphQL payload, lỗi Kafka contract → cần integration test cho các phần này",
+        shape=note, fillcolor="#FCF8E3", color="#8A6D3B", fontsize=9];
+  k1 -> note;
+}

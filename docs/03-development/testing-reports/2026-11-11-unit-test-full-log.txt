@@ -1,0 +1,87 @@
+================================================================
+  IOES Platform — Unit Test Results
+  Generated: 2026-11-11 15:44:49 +07
+================================================================
+
+----------------------------------------------------------------
+▶ services/exam-suite
+----------------------------------------------------------------
+PASS src/modules/exam-session/services/frame-processor.service.spec.ts (6.76 s)
+PASS src/modules/exam-session/exam-session.repository.spec.ts (7.493 s)
+PASS src/modules/exam-session/use-cases/start-exam.use-case.spec.ts (7.618 s)
+PASS src/modules/question-bank/outbox.worker.spec.ts (9.043 s)
+PASS src/modules/question-bank/question-write.service.spec.ts (9.436 s)
+PASS src/modules/question-bank/dgraph-sync.consumer.spec.ts (9.457 s)
+PASS src/modules/submission/submission.service.spec.ts (9.486 s)
+PASS src/modules/exam-session/services/ai-proctor.client.spec.ts (9.414 s)
+PASS src/modules/question-bank/dgraph-resync.service.spec.ts (9.651 s)
+PASS src/modules/exam/exam.service.admin.spec.ts (10.259 s)
+PASS src/modules/exam/exam.service.spec.ts (10.295 s)
+PASS src/modules/question-bank/topic-sync.consumer.spec.ts (10.355 s)
+PASS src/modules/question-bank/bulk-import/bulk-import.service.spec.ts (10.391 s)
+PASS src/modules/exam-session/use-cases/grade-submission.use-case.spec.ts (10.709 s)
+PASS src/modules/exam/grading.service.spec.ts (10.719 s)
+PASS src/modules/question-bank/question-bank.service.spec.ts (11.001 s)
+PASS src/modules/exam-session/exam-session.service.spec.ts (11.13 s)
+PASS src/modules/exam-session/session-cache.service.spec.ts
+PASS src/modules/exam/exam.controller.spec.ts (5.539 s)
+PASS src/modules/exam-session/exam-session.gateway.spec.ts (13.009 s)
+PASS src/modules/exam-session/services/violation-counter.service.spec.ts
+PASS src/modules/question-bank/storage/storage.service.spec.ts
+PASS src/modules/question-bank/bulk-import/csv-parser.spec.ts
+PASS src/config/snake-case.naming-strategy.spec.ts
+PASS src/modules/question-bank/dgraph-enum.mapper.spec.ts (7.629 s)
+PASS src/modules/question-bank/dto/create-question.dto.spec.ts (15.237 s)
+PASS src/modules/question-bank/guards/question-owner.guard.spec.ts (7.943 s)
+PASS src/modules/exam-session/use-cases/save-answer.use-case.spec.ts (10.38 s)
+PASS src/modules/exam-session/use-cases/reconnect-session.use-case.spec.ts (10.03 s)
+PASS src/modules/question-bank/storage/image-upload.service.spec.ts (10.791 s)
+PASS src/modules/question-bank/dgraph.client.spec.ts (11.018 s)
+PASS src/modules/exam-session/use-cases/submit-exam.use-case.spec.ts (10.099 s)
+PASS src/modules/exam-session/schedulers/auto-submit.scheduler.spec.ts (11.575 s)
+PASS src/modules/exam-events/exam-events.publisher.spec.ts (10.62 s)
+PASS src/modules/question-bank/content-service.client.spec.ts (10.915 s)
+PASS src/modules/health/health.controller.spec.ts (10.919 s)
+PASS src/modules/exam-session/exam-session.controller.spec.ts (11.985 s)
+Test Suites: 37 passed, 37 total
+Tests:       368 passed, 368 total
+Snapshots:   0 total
+Time:        22.469 s
+
+----------------------------------------------------------------
+▶ services/blockchain-suite
+----------------------------------------------------------------
+PASS src/modules/health/health.controller.spec.ts
+PASS src/modules/certificate/certificate.service.spec.ts
+PASS src/modules/certificate/certificate.controller.spec.ts
+PASS src/modules/discovery/eureka.service.spec.ts
+Test Suites: 4 passed, 4 total
+Tests:       16 passed, 16 total
+Snapshots:   0 total
+Time:        3.081 s
+
+----------------------------------------------------------------
+▶ libs/common-node
+----------------------------------------------------------------
+PASS src/dto/user-principal.dto.spec.ts
+PASS src/resilience/circuit-breaker.spec.ts
+PASS src/resilience/retry.util.spec.ts
+PASS src/metrics/metrics.spec.ts
+PASS src/cache/cache.store.spec.ts
+PASS src/dto/api-response.dto.spec.ts
+PASS src/utils/pii-mask.util.spec.ts
+PASS src/events/event-publisher.spec.ts
+PASS src/guards/ownership.guard.spec.ts
+PASS src/utils/validator.util.spec.ts
+PASS src/guards/rate-limit.guard.spec.ts
+PASS src/kafka/kafka.producer.spec.ts
+PASS src/guards/jwt-auth.guard.spec.ts
+PASS src/guards/roles.guard.spec.ts
+PASS src/kafka/kafka.consumer.spec.ts
+PASS src/logger/structured-logger.spec.ts
+PASS src/events/base-event-consumer.spec.ts
+Test Suites: 17 passed, 17 total
+Tests:       131 passed, 131 total
+Snapshots:   0 total
+Time:        5.687 s
+

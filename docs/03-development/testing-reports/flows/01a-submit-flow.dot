@@ -1,0 +1,37 @@
+
+digraph G {
+  bgcolor="white";
+  fontname="Helvetica";
+  fontsize=11;
+  rankdir=TB;
+  splines=ortho;
+  nodesep=0.35;
+  ranksep=0.42;
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F5", color="#666666",
+        fontname="Helvetica", fontsize=10, margin="0.16,0.09", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#666666", arrowsize=0.75];
+
+  subgraph cluster_submit {
+    label="submit() — 10 test case · services/exam-suite/src/modules/submission/submission.service.ts:100";
+    fontsize=13; fontcolor="#2E5C8A"; style="rounded,filled"; fillcolor="#F4F8FC";
+    margin=12;
+
+    s1 [label="attemptRepo.findActiveByUserAndExamForUpdate()\n(FOR UPDATE lock, trong transaction)", fillcolor="white", color="#2E5C8A"];
+    s2 [label="null → throw\nAttemptNotFoundError", fillcolor="#F2DCDB", color="#A94442"];
+    s3 [label="userId ≠ owner → throw\nNotAttemptOwnerError", fillcolor="#F2DCDB", color="#A94442"];
+    s4 [label="!isActive() → throw\nAttemptNotActiveError", fillcolor="#F2DCDB", color="#A94442"];
+    s5 [label="Tính autoSubmitted\ndto.isAutoSubmit || quá timeLimit", fillcolor="#FCF8E3", color="#8A6D3B"];
+    s6 [label="normalizeAnswers()\nfilter theo attempt.questionIds", fillcolor="white", color="#2E5C8A"];
+    s7 [label="em.find(Answer, bulk 1 query)", fillcolor="white", color="#2E5C8A"];
+    s8 [label="Upsert answers\ncreate mới / update existing", fillcolor="white", color="#2E5C8A"];
+    s9 [label="em.save(AnswerSnapshot)\n— audit trail", fillcolor="white", color="#2E5C8A"];
+    s10 [label="status = SUBMITTED | EXPIRED\nem.save(ExamAttempt)", fillcolor="white", color="#2E5C8A"];
+    s11 [label="publishSubmittedInTx()\n— event ExamSubmitted", fillcolor="#E4DFEC", color="#5B4B8A"];
+    s12 [label="RETURN ApiResponse.success()\n{attemptId, submittedAt,\nautoSubmitted}", fillcolor="#DFF0D8", color="#3C763D"];
+
+    s1 -> s2; s1 -> s3; s1 -> s4; s1 -> s5;
+    s5 -> s6 -> s7 -> s8 -> s9 -> s10 -> s11 -> s12;
+
+    { rank=same; s2; s3; s4; }
+  }
+}

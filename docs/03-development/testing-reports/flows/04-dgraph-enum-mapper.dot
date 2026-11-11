@@ -1,0 +1,44 @@
+
+digraph G {
+  bgcolor="white";
+  fontname="Helvetica";
+  fontsize=11;
+  rankdir=TB;
+  splines=ortho;
+  nodesep=0.35;
+  ranksep=0.42;
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F5", color="#666666",
+        fontname="Helvetica", fontsize=10, margin="0.16,0.09", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#666666", arrowsize=0.75];
+
+  m0 [label="toDgraphQuestionType(value)", shape=ellipse, fillcolor="#F4F8FC", color="#2E5C8A", penwidth=1.6];
+  m1 [label="value === undefined | null | ''
+→ return undefined", fillcolor="#F2DCDB", color="#A94442"];
+  m2 [label="QUESTION_TYPE_MAP[value]", fillcolor="white", color="#2E5C8A"];
+  m3 [label="UPPERCASE Dgraph enum
+MULTIPLE_CHOICE · MULTIPLE_SELECT ·
+TRUE_FALSE · SHORT_ANSWER · ESSAY · CODING", fillcolor="#DFF0D8", color="#3C763D"];
+  m4 [label="không có trong map
+→ return undefined", fillcolor="#F2DCDB", color="#A94442"];
+
+  m0 -> m1;
+  m0 -> m2 [label="  có giá trị"];
+  m2 -> m3 [label="  khớp map"];
+  m2 -> m4 [label="  lạ"];
+
+  d0 [label="toDgraphDifficulty(value)", shape=ellipse, fillcolor="#F6FAF4", color="#3C763D", penwidth=1.6];
+  d1 [label="value === undefined | null | ''
+→ return undefined", fillcolor="#F2DCDB", color="#A94442"];
+  d2 [label="DIFFICULTY_MAP[value]", fillcolor="white", color="#3C763D"];
+  d3 [label="VERY_EASY · EASY · MEDIUM · HARD · VERY_HARD", fillcolor="#DFF0D8", color="#3C763D"];
+  d4 [label="không có trong map → undefined", fillcolor="#F2DCDB", color="#A94442"];
+
+  d0 -> d1;
+  d0 -> d2 [label="  có giá trị"];
+  d2 -> d3 [label="  khớp map"];
+  d2 -> d4 [label="  lạ"];
+
+  note [label="BẢN CHẤT: PostgreSQL lưu enum lowercase\n('multiple_choice'), Dgraph schema dùng UPPERCASE.\nGửi lowercase sang Dgraph sẽ bị reject:\nExpected type Difficulty!, found \"medium\"", shape=note, fillcolor="#FCF8E3", color="#8A6D3B", fontsize=9];
+  m3 -> note [style=dashed, color="#8A6D3B"];
+  d3 -> note [style=dashed, color="#8A6D3B"];
+}

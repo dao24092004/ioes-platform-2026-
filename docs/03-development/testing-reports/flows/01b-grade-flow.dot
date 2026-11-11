@@ -1,0 +1,40 @@
+
+digraph G {
+  bgcolor="white";
+  fontname="Helvetica";
+  fontsize=11;
+  rankdir=TB;
+  splines=ortho;
+  nodesep=0.35;
+  ranksep=0.42;
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F5", color="#666666",
+        fontname="Helvetica", fontsize=10, margin="0.16,0.09", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#666666", arrowsize=0.75];
+
+  subgraph cluster_grade {
+    label="gradeAttempt() — 10 test case · services/exam-suite/src/modules/submission/submission.service.ts:253";
+    fontsize=13; fontcolor="#3C763D"; style="rounded,filled"; fillcolor="#F6FAF4";
+    margin=12;
+
+    g1 [label="em.findOne(ExamAttempt,\nrelations: [exam])", fillcolor="white", color="#3C763D"];
+    g2 [label="null → throw\nAttemptNotFoundError", fillcolor="#F2DCDB", color="#A94442"];
+    g3 [label="role ≠ ADMIN && ≠ INSTRUCTOR\n→ 403 Forbidden", fillcolor="#F2DCDB", color="#A94442"];
+    g4 [label="INSTRUCTOR nhưng không phải\ninstructor của exam → 403", fillcolor="#F2DCDB", color="#A94442"];
+    g5 [label="status = GRADED → throw\nAttemptNotInGradedStateError", fillcolor="#F2DCDB", color="#A94442"];
+    g6 [label="questionIds rỗng\n→ 400 No questions to grade", fillcolor="#F2DCDB", color="#A94442"];
+    g7 [label="em.createQueryBuilder(Question)\nleftJoinAndSelect options", fillcolor="white", color="#3C763D"];
+    g8 [label="gradingService.autoGrade(q, answer)\ncho từng câu", fillcolor="white", color="#3C763D"];
+    g9 [label="!requiresManual → cộng điểm\nautoGradedCount++", fillcolor="#DFF0D8", color="#3C763D"];
+    g10 [label="requiresManual → manualGradedCount++\nchờ instructor chấm", fillcolor="#FCF8E3", color="#8A6D3B"];
+    g11 [label="percentageScore = totalScore/maxScore*100\npassed = pct >= passingScore", fillcolor="white", color="#3C763D"];
+    g12 [label="finalGrading = manualGradedCount === 0\n→ status GRADED + gradedAt", fillcolor="white", color="#3C763D"];
+    g13 [label="publishGradedInTx()\n— event ExamGraded", fillcolor="#E4DFEC", color="#5B4B8A"];
+    g14 [label="RETURN {score, maxScore, percentageScore,\npassed, autoGradedCount, manualGradedCount,\nfinalGrading}", fillcolor="#DFF0D8", color="#3C763D"];
+
+    g1 -> g2; g1 -> g3; g3 -> g4; g1 -> g5; g1 -> g6;
+    g1 -> g7 -> g8; g8 -> g9; g8 -> g10;
+    g9 -> g11; g10 -> g11; g11 -> g12 -> g13 -> g14;
+
+    { rank=same; g2; g3; g5; g6; }
+  }
+}

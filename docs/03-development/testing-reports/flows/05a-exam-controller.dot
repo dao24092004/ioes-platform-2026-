@@ -1,0 +1,34 @@
+
+digraph G {
+  bgcolor="white";
+  fontname="Helvetica";
+  fontsize=11;
+  rankdir=TB;
+  splines=ortho;
+  nodesep=0.35;
+  ranksep=0.42;
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F5", color="#666666",
+        fontname="Helvetica", fontsize=10, margin="0.16,0.09", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#666666", arrowsize=0.75];
+
+  c1 [label="HTTP request\n+ @CurrentUser() user", fillcolor="white", color="#2E5C8A"];
+  c2 [label="list(user)\n→ list(userId, role)", fillcolor="white", color="#2E5C8A"];
+  c3 [label="adminOverview()\n→ adminOverview()", fillcolor="white", color="#2E5C8A"];
+  c4 [label="adminStats()\n→ adminStats()", fillcolor="white", color="#2E5C8A"];
+  c5 [label="gradingQueue(user, limit)\n→ gradingQueue(role, userId, limit)", fillcolor="white", color="#2E5C8A"];
+  c6 [label="gradingStats(user)\n→ gradingStats(role, userId)", fillcolor="white", color="#2E5C8A"];
+  c7 [label="getById(id)\n→ getById(id)", fillcolor="white", color="#2E5C8A"];
+  c8 [label="start(id, user)\n→ startExam(id, userId, correlationId?)", fillcolor="white", color="#2E5C8A"];
+  c9 [label="return service result nguyên vẹn\n(không wrap lại)", fillcolor="#DFF0D8", color="#3C763D"];
+  c1 -> c2 -> c9;
+  c1 -> c3 -> c9;
+  c1 -> c4 -> c9;
+  c1 -> c5 -> c9;
+  c1 -> c6 -> c9;
+  c1 -> c7 -> c9;
+  c1 -> c8 -> c9;
+
+  { rank=same; c2; c3; c4; }
+  { rank=same; c5; c6; c7; c8; }
+  c4 -> c5 [style=invis];
+}

@@ -1,0 +1,32 @@
+
+digraph G {
+  bgcolor="white";
+  fontname="Helvetica";
+  fontsize=11;
+  rankdir=TB;
+  splines=ortho;
+  nodesep=0.35;
+  ranksep=0.42;
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F5", color="#666666",
+        fontname="Helvetica", fontsize=10, margin="0.16,0.09", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#666666", arrowsize=0.75];
+
+  subgraph cluster_a {
+    label="AttemptController — 4 test case · services/exam-suite/src/modules/exam/exam.controller.ts";
+    fontsize=13; fontcolor="#5B4B8A"; style="rounded,filled"; fillcolor="#F7F5FB";
+    margin=12;
+    a0 [label="HTTP request
++ @CurrentUser() user", fillcolor="white", color="#5B4B8A"];
+    a1 [label="list(user)
+→ examService.listAttemptsByUser(userId)", fillcolor="white", color="#5B4B8A"];
+    a2 [label="getById(id, user)
+→ examService.getAttemptForUser(id, userId, role)", fillcolor="white", color="#5B4B8A"];
+    a3 [label="cancel(id, user)
+→ examService.cancelAttempt(id, userId)", fillcolor="white", color="#5B4B8A"];
+    a4 [label="ASSERT: đúng thứ tự tham số, đúng role,
+correlationId được truyền tiếp xuống service", fillcolor="#E4DFEC", color="#5B4B8A"];
+    a0 -> a1 -> a4;
+    a0 -> a2 -> a4;
+    a0 -> a3 -> a4;
+  }
+}

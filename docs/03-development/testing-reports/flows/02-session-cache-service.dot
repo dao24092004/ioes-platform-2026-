@@ -1,0 +1,30 @@
+
+digraph G {
+  bgcolor="white";
+  fontname="Helvetica";
+  fontsize=11;
+  rankdir=TB;
+  splines=ortho;
+  nodesep=0.35;
+  ranksep=0.42;
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F5", color="#666666",
+        fontname="Helvetica", fontsize=10, margin="0.16,0.09", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#666666", arrowsize=0.75];
+
+  k1 [label="ioes:exam:session:attempt:{id}\nHASH — SessionState (8 field) · TTL = ttlSec\nsetSession() / getSession() / updateStatus() / deleteSession()", fillcolor="white", color="#8A6D3B"];
+  k2 [label="ioes:exam:timer:attempt:{id}\nSTRING — deadline epoch ms · SET key val EX ttl\nsetDeadline() / getDeadline()", fillcolor="white", color="#8A6D3B"];
+  k3 [label="ioes:exam:ws:attempt:{id}:student\nSTRING — websocket session id · SET key val EX ttl\nsetStudentWsSession() / getStudentWsSession()", fillcolor="white", color="#8A6D3B"];
+  k4 [label="ioes:exam:lock:attempt:{id}:submit\nSTRING — distributed lock token · SET key token EX ttl NX\nacquireSubmitLock() / releaseSubmitLock() (Lua eval)", fillcolor="white", color="#8A6D3B"];
+
+  k1 -> k2 -> k3 -> k4 [style=invis];
+
+  note1 [label="setSession(): hset(key1, 8 field) + expire(key1, ttl)", fillcolor="#DFF0D8", color="#3C763D"];
+  note2 [label="getSession(): hgetall(key1) → map string → typed\nNumber() / '1'→true / ''→undefined", fillcolor="#DFF0D8", color="#3C763D"];
+  note3 [label="deleteSession(): del(key1, key2, key3) — xoá 3 key cùng lúc", fillcolor="#DFF0D8", color="#3C763D"];
+  note4 [label="acquireSubmitLock(): set(key4, token, 'EX', ttl, 'NX')\nreleaseSubmitLock(): eval(Lua get==token → del, atomic)", fillcolor="#FCF8E3", color="#8A6D3B"];
+
+  k1 -> note1 [style=dashed, color="#999999"];
+  k1 -> note2 [style=dashed, color="#999999"];
+  k3 -> note3 [style=dashed, color="#999999"];
+  k4 -> note4 [style=dashed, color="#999999"];
+}

@@ -1,0 +1,44 @@
+
+digraph G {
+  bgcolor="white";
+  fontname="Helvetica";
+  fontsize=11;
+  rankdir=TB;
+  splines=ortho;
+  nodesep=0.35;
+  ranksep=0.42;
+  node [shape=box, style="rounded,filled", fillcolor="#F5F5F5", color="#666666",
+        fontname="Helvetica", fontsize=10, margin="0.16,0.09", penwidth=1.2];
+  edge [fontname="Helvetica", fontsize=9, color="#666666", arrowsize=0.75];
+
+  g0 [label="canActivate(context)", shape=ellipse, fillcolor="#F4F8FC", color="#2E5C8A", penwidth=1.6];
+  g1 [label="request = context.switchToHttp().getRequest()
+user = request.user as JwtPayload", fillcolor="white", color="#2E5C8A"];
+  g2 [label="!user → throw ForbiddenException
+'User not authenticated'", fillcolor="#F2DCDB", color="#A94442"];
+  g3 [label="user.role === 'ADMIN' → return true
+(BYPASS — KHÔNG query DB)", fillcolor="#DFF0D8", color="#3C763D"];
+  g4 [label="questionId = request.params?.id", fillcolor="white", color="#2E5C8A"];
+  g5 [label="!questionId → log warn + return false
+(không throw)", fillcolor="#FCF8E3", color="#8A6D3B"];
+  g6 [label="repo.findOne({
+  where: { id },
+  select: ['id','createdBy']
+})", fillcolor="white", color="#2E5C8A"];
+  g7 [label="!question → throw ForbiddenException
+'Question not found'", fillcolor="#F2DCDB", color="#A94442"];
+  g8 [label="question.createdBy !== user.sub → log warn
++ throw 'You do not own this question'", fillcolor="#F2DCDB", color="#A94442"];
+  g9 [label="return true", fillcolor="#DFF0D8", color="#3C763D"];
+
+  g0 -> g1;
+  g1 -> g2 [label="  không auth"];
+  g1 -> g3 [label="  ADMIN"];
+  g3 -> g9;
+  g1 -> g4 [label="  user hợp lệ"];
+  g4 -> g5 [label="  thiếu id"];
+  g4 -> g6 [label="  có id"];
+  g6 -> g7 [label="  không tồn tại"];
+  g6 -> g8 [label="  khác owner"];
+  g6 -> g9 [label="  đúng owner"];
+}
