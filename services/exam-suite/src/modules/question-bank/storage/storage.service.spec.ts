@@ -1,20 +1,25 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+
+// storageConfig là const evaluate lúc module load → env phải set TRƯỚC khi
+// require service. Import tĩnh bị hoist lên trên, nên dùng require động.
+process.env.EXAM_STORAGE_ENDPOINT = 'http://localhost:9000';
+process.env.EXAM_STORAGE_REGION = 'us-east-1';
+process.env.EXAM_STORAGE_BUCKET_QUESTIONS = 'test-bucket';
+process.env.EXAM_STORAGE_FORCE_PATH_STYLE = 'true';
+
 import { StorageService } from './storage.service';
 
 /**
  * Tests cho StorageService - SigV4 signature + URL building.
+ *
+ * Lưu ý: storageConfig đọc env theo pattern `EXAM_<KEY>` trước, fallback
+ * `<KEY>`. Bucket mặc định của repo là 'ioes-questions'.
  */
 describe('StorageService', () => {
   let service: StorageService;
 
   beforeEach(async () => {
-    process.env.STORAGE_ENDPOINT = 'http://localhost:9000';
-    process.env.STORAGE_REGION = 'us-east-1';
-    process.env.STORAGE_ACCESS_KEY = 'test-key';
-    process.env.STORAGE_SECRET_KEY = 'test-secret';
-    process.env.STORAGE_BUCKET_QUESTIONS = 'test-bucket';
-
     const module = await Test.createTestingModule({
       providers: [
         StorageService,
@@ -28,6 +33,13 @@ describe('StorageService', () => {
     }).compile();
 
     service = module.get(StorageService);
+  });
+
+  afterEach(() => {
+    delete process.env.EXAM_STORAGE_ENDPOINT;
+    delete process.env.EXAM_STORAGE_REGION;
+    delete process.env.EXAM_STORAGE_BUCKET_QUESTIONS;
+    delete process.env.EXAM_STORAGE_FORCE_PATH_STYLE;
   });
 
   describe('generatePresignedUploadUrl', () => {
@@ -56,7 +68,7 @@ describe('StorageService', () => {
           'doc.pdf',
           'application/pdf',
         ),
-      ).rejects.toThrow(/Content type not allowed/);
+      ).rejects.toThrow(/Invalid content type: application\/pdf/);
     });
 
     it('should include extension based on MIME when filename has no ext', async () => {
@@ -75,6 +87,28 @@ describe('StorageService', () => {
         'image/png',
       );
       expect(result.key.endsWith('.png')).toBe(true); // normalized to lowercase
+    });
+
+    it('should override bucket_When_explicitBucketProvided', async () => {
+      const result = await service.generatePresignedUploadUrl(
+        'q',
+        'a.png',
+        'image/png',
+        { bucket: 'custom-bucket' },
+      );
+
+      expect(result.bucket).toBe('custom-bucket');
+    });
+
+    it('should includeSignedHeaders_When_buildingUrl', async () => {
+      const result = await service.generatePresignedUploadUrl(
+        'q',
+        'a.png',
+        'image/png',
+      );
+
+      expect(result.uploadUrl).toContain('X-Amz-SignedHeaders=host');
+      expect(result.uploadUrl).toContain('X-Amz-Expires=');
     });
   });
 
@@ -101,6 +135,17 @@ describe('StorageService', () => {
       expect(result.key.endsWith('.txt')).toBe(true);
       expect(result.size).toBe(buffer.length);
       expect(result.url).toBeTruthy();
+    });
+
+    it('should computeEtag_When_uploading', async () => {
+      const buffer = Buffer.from('test-content');
+      const result = await service.uploadBuffer(buffer, {
+        prefix: 'uploads',
+        contentType: 'text/plain',
+        filename: 'test.txt',
+      });
+
+      expect(result.etag).toMatch(/^[a-f0-9]{32}$/);
     });
   });
 

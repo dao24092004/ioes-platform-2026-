@@ -29,12 +29,80 @@ describe('BulkImportService', () => {
     },
   );
 
-  const validCsv = `question_text,question_type,difficulty,points,topic_id,language,hint,explanation,tags,options,test_cases,status
-"What is 2+2?",multiple_choice,easy,5,00000000-0000-4000-8000-000000000000,,,,"math,basic","4|true,5|false",,
-"Capital of France?",multiple_select,easy,10,00000000-0000-4000-8000-000000000000,,,,"geo","Paris|true,London|false,Tokyo|false|Rome|true",,
-"2+2=4",true_false,very_easy,1,00000000-0000-4000-8000-000000000000,,,,,,,"true|true,false|false",,
-"FizzBuzz",coding,medium,20,00000000-0000-4000-8000-000000000000,python,,,,,"1|1|true|10||15|fizz|false|10",,
-"Hello world",short_answer,easy,5,00000000-0000-4000-8000-000000000000,,,,,,"hi,hello",,`;
+  // Header chuẩn của bulk import. Cần đủ `correct_answers` cho SHORT_ANSWER
+  // và `options` cho MCQ / TRUE_FALSE (cross-field validation).
+  const HEADERS = [
+    'question_text',
+    'question_type',
+    'difficulty',
+    'points',
+    'topic_id',
+    'language',
+    'hint',
+    'explanation',
+    'tags',
+    'options',
+    'test_cases',
+    'correct_answers',
+    'status',
+  ];
+
+  const TOPIC = '00000000-0000-4000-8000-000000000000';
+
+  /** Dựng 1 row CSV đúng thứ tự header — tránh đếm dấu phẩy bằng tay. */
+  function csvRow(values: Record<string, string>): string {
+    return HEADERS.map((h) => {
+      const v = values[h] ?? '';
+      return v.includes(',') || v.includes('|') ? `"${v}"` : v;
+    }).join(',');
+  }
+
+  const validCsv = [
+    HEADERS.join(','),
+    csvRow({
+      question_text: 'What is 2+2?',
+      question_type: 'multiple_choice',
+      difficulty: 'easy',
+      points: '5',
+      topic_id: TOPIC,
+      tags: 'math,basic',
+      options: '4|true,5|false',
+    }),
+    csvRow({
+      question_text: 'Capital of France?',
+      question_type: 'multiple_select',
+      difficulty: 'easy',
+      points: '10',
+      topic_id: TOPIC,
+      tags: 'geo',
+      options: 'Paris|true,London|false,Tokyo|false|Rome|true',
+    }),
+    csvRow({
+      question_text: '2+2=4',
+      question_type: 'true_false',
+      difficulty: 'very_easy',
+      points: '1',
+      topic_id: TOPIC,
+      options: 'true|true,false|false',
+    }),
+    csvRow({
+      question_text: 'FizzBuzz',
+      question_type: 'coding',
+      difficulty: 'medium',
+      points: '20',
+      topic_id: TOPIC,
+      language: 'python',
+      test_cases: '1|1|true|10||15|fizz|false|10',
+    }),
+    csvRow({
+      question_text: 'Hello world',
+      question_type: 'short_answer',
+      difficulty: 'easy',
+      points: '5',
+      topic_id: TOPIC,
+      correct_answers: 'hi,hello',
+    }),
+  ].join('\n');
 
   beforeEach(async () => {
     const writeServiceMock = {
@@ -132,11 +200,12 @@ describe('BulkImportService', () => {
     });
 
     it('should collect per-row errors without aborting batch', async () => {
-      // Row 3: invalid question_type
-      const csv = `question_text,question_type,difficulty,points,topic_id
-"Q1",multiple_choice,easy,5,00000000-0000-4000-8000-000000000000
-"Q2",INVALID_TYPE,easy,5,00000000-0000-4000-8000-000000000000
-"Q3",multiple_choice,easy,5,00000000-0000-4000-8000-000000000000`;
+      // Row 3: invalid question_type. Q1/Q3 cần `options` hợp lệ để pass
+      // cross-field validation (MCQ yêu cầu >= 2 options và 1 đáp án đúng).
+      const csv = `question_text,question_type,difficulty,points,topic_id,options
+"Q1",multiple_choice,easy,5,00000000-0000-4000-8000-000000000000,"A|true,B|false"
+"Q2",INVALID_TYPE,easy,5,00000000-0000-4000-8000-000000000000,"A|true,B|false"
+"Q3",multiple_choice,easy,5,00000000-0000-4000-8000-000000000000,"A|true,B|false"`;
       const buffer = Buffer.from(csv, 'utf-8');
 
       const result = await service.importCsv(buffer, mockUser, 'corr-1');

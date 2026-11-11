@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import { getRepositoryToken } from '@nestjs/typeorm';
 import {
   KafkaProducer,
   UserPrincipalDto,
@@ -13,6 +14,7 @@ import {
 import { QuestionWriteService } from './question-write.service';
 import { Question } from './entities/question.entity';
 import { CreateQuestionDto } from './dto/create-question.dto';
+import { ContentServiceClient } from './content-service.client';
 
 /**
  * Tests cho QuestionWriteService với Outbox Pattern.
@@ -111,6 +113,19 @@ describe('QuestionWriteService - Outbox Pattern', () => {
         QuestionWriteService,
         { provide: DataSource, useValue: mockDataSource },
         { provide: KafkaProducer, useValue: mockProducer },
+        {
+          provide: getRepositoryToken(Question),
+          useValue: { findOne: jest.fn().mockResolvedValue(null) },
+        },
+        {
+          provide: ContentServiceClient,
+          useValue: {
+            getTopic: jest
+              .fn()
+              .mockResolvedValue({ id: 'topic-uuid-1', isActive: true }),
+            validateTopic: jest.fn().mockResolvedValue(true),
+          },
+        },
       ],
     }).compile();
 

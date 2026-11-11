@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import { ImageUploadService } from './image-upload.service';
 import { StorageService } from './storage.service';
+import { storageConfig } from '../../../config/app.config';
 import { UserPrincipalDto } from '@ioes/common-node';
 
 describe('ImageUploadService', () => {
@@ -110,12 +111,18 @@ describe('ImageUploadService', () => {
 
   describe('isValidImageUrl', () => {
     it('should accept URL with matching host', () => {
-      const url = 'http://localhost:9000/bucket/image.png';
+      // Host lấy từ storageConfig thật (đọc EXAM_STORAGE_ENDPOINT) — hardcode
+      // localhost:9000 sẽ fail vì .env của repo dùng port khác.
+      const host = new URL(storageConfig.endpoint).host;
+      const url = `http://${host}/bucket/image.png`;
       expect(service.isValidImageUrl(url)).toBe(true);
     });
 
-    it('should reject malicious URLs', () => {
+    it('should reject URL from foreign host', () => {
       expect(service.isValidImageUrl('http://evil.com/image.png')).toBe(false);
+    });
+
+    it('should reject malformed URL', () => {
       expect(service.isValidImageUrl('not-a-url')).toBe(false);
     });
   });

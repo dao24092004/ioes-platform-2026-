@@ -40,7 +40,8 @@ describe('csv-parser', () => {
     });
 
     it('should throw on missing header', () => {
-      expect(() => parseCsv('1,2,3')).toThrow(/Missing header/);
+      // Header row rỗng hoàn toàn → không có header hợp lệ.
+      expect(() => parseCsv(',,,\n1,2,3')).toThrow(/Missing header/);
     });
 
     it('should skip empty lines', () => {

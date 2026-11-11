@@ -71,6 +71,7 @@ describe('QuestionBankService', () => {
         expect.objectContaining({
           filters: expect.objectContaining({
             questionText: { anyoftext: 'polymorphism' },
+            // Dgraph enum là UPPERCASE dù Postgres lưu lowercase.
             difficulty: { eq: 'MEDIUM' },
           }),
           offset: 0,
@@ -90,7 +91,8 @@ describe('QuestionBankService', () => {
       const variables = dgraph.query.mock.calls[0][1] as any;
       expect(variables.filters).toEqual(
         expect.objectContaining({
-          not: { has: { deletedAt: true } },
+          // Dgraph v25 HasFilter nhận array tên field, không phải object.
+          not: { has: ['deletedAt'] },
           questionText: { anyoftext: 'test' },
         }),
       );

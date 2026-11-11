@@ -18,10 +18,22 @@ describe('RolesGuard - Multi-role support (BUG #110 fix)', () => {
     expect(guard.canActivate(ctx)).toBe(true);
   });
 
+  it('should_pass_When_requiredRolesIsEmptyArray', () => {
+    reflector.getAllAndOverride = jest.fn().mockReturnValue([]);
+    const ctx = createMockContext({ user: { role: 'STUDENT' } });
+    expect(guard.canActivate(ctx)).toBe(true);
+  });
+
   it('should_throw_When_userMissing', () => {
     reflector.getAllAndOverride = jest.fn().mockReturnValue(['INSTRUCTOR']);
     const ctx = createMockContext({ user: undefined });
     expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+  });
+
+  it('should_throw_When_userMissing_With_NotAuthenticatedMessage', () => {
+    reflector.getAllAndOverride = jest.fn().mockReturnValue(['INSTRUCTOR']);
+    const ctx = createMockContext({ user: undefined });
+    expect(() => guard.canActivate(ctx)).toThrow('User not authenticated');
   });
 
   it('should_pass_When_singleRoleMatches', () => {
@@ -34,6 +46,14 @@ describe('RolesGuard - Multi-role support (BUG #110 fix)', () => {
     reflector.getAllAndOverride = jest.fn().mockReturnValue(['ADMIN']);
     const ctx = createMockContext({ user: { role: 'STUDENT' } });
     expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+  });
+
+  it('should_throw_When_roleMismatch_With_RequiredRolesInMessage', () => {
+    reflector.getAllAndOverride = jest.fn().mockReturnValue(['ADMIN', 'INSTRUCTOR']);
+    const ctx = createMockContext({ user: { role: 'STUDENT' } });
+    expect(() => guard.canActivate(ctx)).toThrow(
+      'Requires one of roles: ADMIN, INSTRUCTOR',
+    );
   });
 
   describe('Multi-role', () => {
@@ -64,6 +84,80 @@ describe('RolesGuard - Multi-role support (BUG #110 fix)', () => {
     it('should_throw_When_userHasNoRole', () => {
       reflector.getAllAndOverride = jest.fn().mockReturnValue(['INSTRUCTOR']);
       const ctx = createMockContext({ user: {} });
+      expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+    });
+
+    it('should_throw_When_userHasNoRole_With_NoRoleAssignedMessage', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['INSTRUCTOR']);
+      const ctx = createMockContext({ user: {} });
+      expect(() => guard.canActivate(ctx)).toThrow('User has no role assigned');
+    });
+
+    it('should_throw_When_rolesIsNotAnArray', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['ADMIN']);
+      const ctx = createMockContext({
+        user: { role: 'STUDENT', roles: 'INSTRUCTOR' as any },
+      });
+      expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+    });
+  });
+
+  describe('SUPER_ADMIN - role cao nhat, thuong huong moi quyen', () => {
+    it('should_pass_When_superAdmin_RequiresAdmin', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['ADMIN']);
+      const ctx = createMockContext({ user: { role: 'SUPER_ADMIN' } });
+      expect(guard.canActivate(ctx)).toBe(true);
+    });
+
+    it('should_pass_When_superAdmin_RequiresInstructor', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['INSTRUCTOR']);
+      const ctx = createMockContext({ user: { role: 'SUPER_ADMIN' } });
+      expect(guard.canActivate(ctx)).toBe(true);
+    });
+
+    it('should_pass_When_superAdmin_RequiresStudent', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['STUDENT']);
+      const ctx = createMockContext({ user: { role: 'SUPER_ADMIN' } });
+      expect(guard.canActivate(ctx)).toBe(true);
+    });
+
+    it('should_pass_When_superAdmin_RequiresUnknownRole', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['SOME_UNKNOWN_ROLE']);
+      const ctx = createMockContext({ user: { role: 'SUPER_ADMIN' } });
+      expect(guard.canActivate(ctx)).toBe(true);
+    });
+
+    it('should_pass_When_superAdmin_InRolesArrayOnly', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['ADMIN']);
+      const ctx = createMockContext({
+        user: { role: 'STUDENT', roles: ['SUPER_ADMIN'] },
+      });
+      expect(guard.canActivate(ctx)).toBe(true);
+    });
+
+    it('should_pass_When_superAdmin_MixedWithOtherRoles', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['ADMIN']);
+      const ctx = createMockContext({
+        user: { role: 'SUPER_ADMIN', roles: ['STUDENT'] },
+      });
+      expect(guard.canActivate(ctx)).toBe(true);
+    });
+
+    it('should_throw_When_nonSuperAdmin_RequiresSuperAdmin', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['SUPER_ADMIN']);
+      const ctx = createMockContext({ user: { role: 'ADMIN' } });
+      expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+    });
+
+    it('should_throw_When_guest_RequiresAdmin', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['ADMIN']);
+      const ctx = createMockContext({ user: { role: 'GUEST' } });
+      expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+    });
+
+    it('should_throw_When_student_RequiresAdmin', () => {
+      reflector.getAllAndOverride = jest.fn().mockReturnValue(['ADMIN']);
+      const ctx = createMockContext({ user: { role: 'STUDENT' } });
       expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
     });
   });

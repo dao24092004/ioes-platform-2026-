@@ -203,7 +203,9 @@ describe('ExamService - Start exam flow', () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         version: 1,
-      } as ExamAttempt;
+        // Domain method của entity — cancelAttempt() gọi attempt.isActive()
+        isActive: () => true,
+      } as unknown as ExamAttempt;
 
       const emMock: any = {
         save: jest.fn().mockResolvedValue({ ...attempt, status: AttemptStatus.CANCELLED }),

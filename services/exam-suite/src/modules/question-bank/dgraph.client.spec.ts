@@ -76,8 +76,24 @@ describe('DgraphClient', () => {
         }),
       );
 
+      // BUG #96: message lỗi được sanitize (không leak chi tiết schema) →
+      // throw message generic, chi tiết chỉ nằm trong log.
       await expect(client.query('query { bad }')).rejects.toThrow(
-        /Dgraph errors: Field not found/,
+        'Dgraph query returned errors',
+      );
+    });
+
+    it('should_notLeakGraphqlErrorDetail_When_queryFails', async () => {
+      mockHttpService.post.mockReturnValue(
+        of({
+          data: {
+            errors: [{ message: 'Field not found' }],
+          },
+        }),
+      );
+
+      await expect(client.query('query { bad }')).rejects.not.toThrow(
+        /Field not found/,
       );
     });
 

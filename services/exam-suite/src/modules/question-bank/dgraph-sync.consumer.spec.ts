@@ -30,8 +30,11 @@ describe('DgraphSyncConsumer - Atomic Claim (BUG #37 fix)', () => {
       query: jest.fn().mockResolvedValue({ data: { addQuestion: { question: [{ id: 'q-1' }] } } }),
     };
 
-    // QueryBuilder mock cho atomic claim
+    // QueryBuilder mock cho atomic claim.
+    // Chuỗi gọi trong claimEvent: createQueryBuilder -> insert -> into ->
+    // values -> orIgnore -> execute.
     const mockInsertBuilder = {
+      insert: jest.fn().mockReturnThis(),
       into: jest.fn().mockReturnThis(),
       values: jest.fn().mockReturnThis(),
       orIgnore: jest.fn().mockReturnThis(),
@@ -101,6 +104,7 @@ describe('DgraphSyncConsumer - Atomic Claim (BUG #37 fix)', () => {
     it('should_skip_When_alreadyClaimed', async () => {
       // Mock claim returns no identifiers (INSERT bị skip do conflict)
       const mockInsertBuilder = {
+        insert: jest.fn().mockReturnThis(),
         into: jest.fn().mockReturnThis(),
         values: jest.fn().mockReturnThis(),
         orIgnore: jest.fn().mockReturnThis(),
@@ -213,6 +217,7 @@ describe('DgraphSyncConsumer - Atomic Claim (BUG #37 fix)', () => {
 
     it('should_skip_When_deleteAlreadyClaimed', async () => {
       const mockInsertBuilder = {
+        insert: jest.fn().mockReturnThis(),
         into: jest.fn().mockReturnThis(),
         values: jest.fn().mockReturnThis(),
         orIgnore: jest.fn().mockReturnThis(),
@@ -245,4 +250,95 @@ describe('DgraphSyncConsumer - Atomic Claim (BUG #37 fix)', () => {
       expect(mockDgraph.query).not.toHaveBeenCalled();
     });
   });
+
+  describe('Dgraph enum normalization', () => {
+    it('should_mapQuestionTypeToUppercase_When_upserting', async () => {
+      const upsertHandler = mockKafka.subscribe.mock.calls.find(
+        (call: any[]) => call[0] === KAFKA_TOPICS.QUESTION_CREATED,
+      )?.[1];
+
+      await upsertHandler(
+        buildEnvelope({
+          id: 'q-1',
+          questionText: 'Test',
+          questionType: 'multiple_choice',
+          difficulty: 'easy',
+          points: 1,
+          createdBy: 'u-1',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }),
+        {} as any,
+      );
+
+      const input = mockDgraph.query.mock.calls[0][1] as any;
+      // Dgraph enum la UPPERCASE, Postgres luu lowercase.
+      expect(input.input.questionType).toBe('MULTIPLE_CHOICE');
+      expect(input.input.difficulty).toBe('EASY');
+    });
+
+    it('should_mapDifficultyToUppercase_When_upserting', async () => {
+      const upsertHandler = mockKafka.subscribe.mock.calls.find(
+        (call: any[]) => call[0] === KAFKA_TOPICS.QUESTION_UPDATED,
+      )?.[1];
+
+      await upsertHandler(
+        buildEnvelope({
+          id: 'q-2',
+          questionText: 'Test',
+          questionType: 'coding',
+          difficulty: 'very_hard',
+          points: 5,
+          createdBy: 'u-1',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }),
+        {} as any,
+      );
+
+      const input = mockDgraph.query.mock.calls[0][1] as any;
+      expect(input.input.questionType).toBe('CODING');
+      expect(input.input.difficulty).toBe('VERY_HARD');
+    });
+
+    it('should_notSendLowercaseEnum_When_payloadFromPostgres', async () => {
+      const upsertHandler = mockKafka.subscribe.mock.calls.find(
+        (call: any[]) => call[0] === KAFKA_TOPICS.QUESTION_CREATED,
+      )?.[1];
+
+      await upsertHandler(
+        buildEnvelope({
+          id: 'q-3',
+          questionText: 'Test',
+          questionType: 'true_false',
+          difficulty: 'medium',
+          points: 2,
+          createdBy: 'u-1',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }),
+        {} as any,
+      );
+
+      const input = mockDgraph.query.mock.calls[0][1] as any;
+      expect(input.input.questionType).not.toBe('true_false');
+      expect(input.input.difficulty).not.toBe('medium');
+    });
+  });
 });
+
+function buildEnvelope(
+  payload: QuestionEventPayload,
+): EventEnvelope<QuestionEventPayload> {
+  return {
+    eventId: `evt-${payload.id}`,
+    eventType: EVENT_TYPES.QUESTION_CREATED,
+    eventVersion: '1.0',
+    occurredAt: new Date().toISOString(),
+    aggregateId: payload.id,
+    aggregateType: 'Question',
+    correlationId: 'corr-1',
+    source: 'exam-suite',
+    payload,
+  };
+}
