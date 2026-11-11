@@ -190,3 +190,17 @@ export const observabilityConfig = {
   logFormat: required('LOG_FORMAT', 'json') as 'json' | 'console',
   otlpEndpoint: process.env.OTLP_ENDPOINT,
 };
+
+/**
+ * Cấu hình Eureka để api-gateway phân giải được `lb://blockchain-suite`.
+ * Cùng shape với `eurekaConfig` của ai-suite/api-gateway.
+ */
+export const eurekaConfig = {
+  enabled: process.env.EUREKA_ENABLED !== 'false',
+  serverUrl: required('EUREKA_SERVER_URL', 'http://localhost:9999/eureka'),
+  serviceName: required('EUREKA_APP_NAME', 'blockchain-suite'),
+  host: required('EUREKA_HOST', 'localhost'),
+  port: int('EUREKA_PORT', 9999),
+  instanceHost: required('EUREKA_INSTANCE_HOST', 'localhost'),
+  heartbeatIntervalMs: int('EUREKA_HEARTBEAT_INTERVAL_MS', 30_000),
+};

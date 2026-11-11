@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CertificateModule } from './modules/certificate/certificate.module';
 import { HealthModule } from './modules/health/health.module';
+import { EurekaService } from './modules/discovery/eureka.service';
 import { dbConfig } from './config/app.config';
 
 @Module({
@@ -23,5 +24,6 @@ import { dbConfig } from './config/app.config';
     CertificateModule,
     HealthModule,
   ],
+  providers: [EurekaService],
 })
 export class AppModule {}
