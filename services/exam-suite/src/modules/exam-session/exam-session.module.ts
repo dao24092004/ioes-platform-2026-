@@ -117,6 +117,10 @@ const useCaseProviders: Provider[] = [
       useValue: parseInt(process.env.VIOLATION_THRESHOLD ?? '3', 10),
     },
     {
+      provide: 'VIOLATION_TTL_SEC',
+      useValue: parseInt(process.env.VIOLATION_TTL_SEC ?? '1800', 10),
+    },
+    {
       provide: PROCTOR_CLIENT,
       useFactory: (url: string, timeout: number, useMock: boolean) =>
         useMock ? new MockProctorClient() : new HttpProctorClient(url, timeout),

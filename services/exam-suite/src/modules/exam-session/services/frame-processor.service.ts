@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   IProctorClient,
+  PROCTOR_CLIENT,
   FrameAnalysisRequest,
   FrameAnalysisResponse,
 } from './ai-proctor.client';
@@ -91,10 +92,10 @@ export class FrameProcessorService {
   private readonly violationThreshold: number;
 
   constructor(
-    @Inject('PROCTOR_CLIENT') private readonly proctorClient: IProctorClient,
+    @Inject(PROCTOR_CLIENT) private readonly proctorClient: IProctorClient,
     private readonly counter: ViolationCounterService,
-    violationThreshold: number = 3,
-    ttlSec: number = 1800,
+    @Inject('VIOLATION_THRESHOLD') violationThreshold: number = 3,
+    @Inject('VIOLATION_TTL_SEC') ttlSec: number = 1800,
   ) {
     this.violationThreshold = violationThreshold;
     this.ttlSec = ttlSec;
