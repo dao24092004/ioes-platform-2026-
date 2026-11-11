@@ -26,10 +26,14 @@ SERVICES=(
 
 mkdir -p "$REPORT_DIR"
 
+# Log được commit vào git nên phải DETERMINISTIC — nếu không, mỗi lần chạy
+# lại sẽ sinh diff (thứ tự suite, thời gian chạy, timestamp) và gây churn.
+# Vì vậy: bỏ timestamp giây, bỏ dòng "Time:", sort các dòng PASS/FAIL theo
+# tên file, và bỏ thời gian từng suite "(6.76 s)".
 {
   echo "================================================================"
   echo "  IOES Platform — Unit Test Results"
-  echo "  Generated: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+  echo "  Generated: $(date '+%Y-%m-%d')"
   echo "================================================================"
   echo
 } > "$LOG_FILE"
@@ -41,7 +45,12 @@ for svc in "${SERVICES[@]}"; do
   echo "----------------------------------------------------------------" >> "$LOG_FILE"
   tmp="$(mktemp)"
   (cd "$ROOT_DIR/$svc" && npx jest --silent 2>&1) > "$tmp" || true
-  grep -E "^(PASS|FAIL)|^Tests:|^Test Suites:|^Snapshots:|^Time:" "$tmp" >> "$LOG_FILE" || true
+  {
+    grep -E "^(PASS|FAIL) " "$tmp" \
+      | sed -E 's/ \([0-9.]+ s\)$//' \
+      | LC_ALL=C sort
+    grep -E "^(Test Suites:|Tests:|Snapshots:)" "$tmp"
+  } >> "$LOG_FILE" || true
   rm -f "$tmp"
   echo >> "$LOG_FILE"
 done
