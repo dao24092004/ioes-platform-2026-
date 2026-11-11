@@ -16,6 +16,10 @@ import {
   PRACTICE_PATH_QUERY,
   SIMILAR_QUESTIONS_QUERY,
 } from './graphql/queries';
+import {
+  toDgraphDifficulty,
+  toDgraphQuestionType,
+} from './dgraph-enum.mapper';
 import { Cache } from '@ioes/common-node';
 
 interface DgraphQuestionNode {
@@ -360,8 +364,11 @@ export class QuestionBankService {
   // ========================================================================
 
   private buildFilter(dto: SearchQuestionDto): Record<string, unknown> {
+    // Dgraph v25 GraphQL: `has` nhận DANH SÁCH tên field (HasFilter), không
+    // phải object. Dùng object `{ deletedAt: true }` sẽ khiến Dgraph trả
+    // lỗi "enums must be ints or strings" → endpoint search trả 500.
     const filters: Record<string, unknown> = {
-      not: { has: { deletedAt: true } },
+      not: { has: ['deletedAt'] },
     };
 
     if (dto.q && dto.q.trim()) {
@@ -370,10 +377,16 @@ export class QuestionBankService {
       };
     }
     if (dto.questionType) {
-      filters['questionType'] = { eq: dto.questionType };
+      const questionType = toDgraphQuestionType(dto.questionType);
+      if (questionType) {
+        filters['questionType'] = { eq: questionType };
+      }
     }
     if (dto.difficulty) {
-      filters['difficulty'] = { eq: dto.difficulty };
+      const difficulty = toDgraphDifficulty(dto.difficulty);
+      if (difficulty) {
+        filters['difficulty'] = { eq: difficulty };
+      }
     }
     if (dto.topicId) {
       filters['topic'] = { id: { eq: dto.topicId } };

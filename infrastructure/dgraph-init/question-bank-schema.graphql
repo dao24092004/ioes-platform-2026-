@@ -43,7 +43,7 @@ enum Difficulty {
 
 """
 Topic là chủ đề kiến thức, có cấu trúc phân cấp (cha → con).
-VD: "OOP" → { "Inheritance", "Polymorphism", "Encapsulation" }
+VD: 'OOP' → { 'Inheritance', 'Polymorphism', 'Encapsulation' }
 """
 type Topic {
     id: ID!
@@ -65,7 +65,7 @@ type Topic {
 
 """
 Skill là kỹ năng / kiến thức cần thiết để trả lời câu hỏi.
-VD: "virtual method", "abstract class", "recursion"
+VD: 'virtual method', 'abstract class', 'recursion'
 """
 type Skill {
     id: ID!

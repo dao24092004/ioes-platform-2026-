@@ -17,6 +17,10 @@ import {
   UPSERT_QUESTION_MUTATION,
   SOFT_DELETE_QUESTION_MUTATION,
 } from './graphql/queries';
+import {
+  toDgraphDifficulty,
+  toDgraphQuestionType,
+} from './dgraph-enum.mapper';
 
 /**
  * Claim outcome - cho atomic idempotency check.
@@ -142,8 +146,9 @@ export class DgraphSyncConsumer {
     const input = {
       id: p.id,
       questionText: p.questionText,
-      questionType: p.questionType,
-      difficulty: p.difficulty,
+      // Dgraph enum là UPPERCASE, Postgres là lowercase -> phải normalize.
+      questionType: toDgraphQuestionType(p.questionType),
+      difficulty: toDgraphDifficulty(p.difficulty),
       points: p.points,
       language: p.language,
       hint: p.hint,
