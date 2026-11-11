@@ -326,6 +326,7 @@ Kết quả tham chiếu (đã chạy thật 2026-11-11):
 | Mục đích | URL |
 |---|---|
 | **Frontend (app chính)** | http://localhost:3000 |
+| **Trang đăng nhập** | http://localhost:3000/auth/login |
 | API Gateway | http://localhost:8080 |
 | Eureka dashboard | http://localhost:9999 |
 | Grafana | http://localhost:3001 |
@@ -337,7 +338,49 @@ Kết quả tham chiếu (đã chạy thật 2026-11-11):
 | PgAdmin | http://localhost:5050 |
 
 Frontend gọi API qua `http://localhost:8080` — xem cấu hình trong
-`apps/web/src/config/`.
+`apps/web/src/config/env.ts`.
+
+---
+
+## 6.1. Tài khoản đăng nhập
+
+Seed tự động bởi Flyway khi auth-service khởi động lần đầu
+(`services/auth-service/src/main/resources/db/migration/V1__init_schema.sql`).
+
+**Mật khẩu chung: `Test@123`**
+
+| Email | Role | Trang sau đăng nhập | Ghi chú |
+|---|---|---|---|
+| `admin@ioes.com` | super_admin | `/admin` | Full quyền |
+| `admin2@ioes.com` | admin | `/admin` | |
+| `instructor@ioes.com` | instructor | `/instructor` | |
+| `instructor2@ioes.com` | instructor | `/instructor` | |
+| `student@ioes.com` | student | `/student` | |
+| `student2@ioes.com` | student | `/student` | |
+| `demo@ioes.com` | student | `/student` | |
+| `guest@ioes.com` | guest | `/` | Không có route riêng |
+| `student3@ioes.com` | student | — | **Chưa verify email → bị chặn** |
+| `suspended@ioes.com` | student | — | **Bị đình chỉ → bị chặn** |
+
+Hai tài khoản cuối trả `403 "Account is not active"` — đúng thiết kế, dùng để
+kiểm tra luồng block.
+
+Trang login có 4 nút quick-login (chỉ hiện ở `import.meta.env.DEV`) điền sẵn
+Super Admin / Admin / Instructor / Student.
+
+### Lấy token thủ công
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@ioes.com","password":"Test@123"}' \
+  | python3 -c "import sys,json; print((json.load(sys.stdin)['data'])['accessToken'])")
+
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/auth/me
+```
+
+> Access token hết hạn sau **900 giây (15 phút)**. Refresh token hạn 7 ngày —
+> dùng `POST /api/auth/refresh` để lấy token mới.
 
 ---
 
@@ -387,6 +430,8 @@ cd apps/web && pnpm dev
 |---|---|---|
 | `docker compose up -d` abort với "container ioes-kafka is unhealthy" | Kafka cold-start cần ~60s, healthcheck không có `start_period` | `run-all.sh` tự retry 3 lần — nếu chạy tay thì chạy lại lần 2 |
 | API trả **500** ngay sau khi start | Gateway chưa refresh Eureka registry (`lb://` chưa có instance) | Chờ ~30s, hoặc dùng `run-all.sh` (đã có bước chờ route) |
+| API trả **401** khi gọi tay | Gateway chặn request không có `Authorization: Bearer` | Lấy token qua `/api/auth/login` rồi gửi header (xem mục 6.1) |
+| API trả **403** cho `/api/notifications/stats` | Endpoint này đếm toàn bộ bảng → chỉ admin/super_admin | Đúng thiết kế, dùng tài khoản admin |
 | API trả **503** "Unable to find instance" | Service chưa đăng ký Eureka | Kiểm tra http://localhost:9999/eureka/apps |
 | `make health-check` báo DOWN nhưng app vẫn chạy | Health check cũ dùng `grep -q "UP"` | Đã sửa — dùng `scripts/health-check.sh` (nhận 401/403 là UP) |
 | `EADDRINUSE :9005` | Service cũ còn chạy | `./scripts/run-local-stack.sh --stop` rồi chạy lại |
