@@ -309,37 +309,51 @@ if [ "$RUN_TEST" -eq 1 ]; then
 
   # Gateway route bang Eureka (lb://<service>). Service moi dang ky
   # Eureka can ~30-60s de gateway refresh registry (registry-fetch-interval
-  # mac dinh 30s) — smoke test chay truoc luc do se fail 500.
+  # mac dinh 30s) — smoke test chay truoc luc do se fail.
   #
-  # LUU Y: gateway tra HTTP 500 (khong phai 503) khi khong tim thay
-  # instance — xem api-gateway GlobalExceptionHandler. Nen phai doi toi
-  # TAT CA route, va chi dung khi khong con route nao tra 500.
+  # LUU Y 1: gateway tra HTTP 500 (khong phai 503) khi khong tim thay
+  # instance — xem api-gateway GlobalExceptionHandler.
+  #
+  # LUU Y 2: phai gui Bearer token. Khong co token, JwtAuthenticationFilter
+  # chan o gateway TRAI (401) — request khong bao gio toi service backend,
+  # nen probe se bao "OK" gia. Token lay tu chinh API login.
   printf "  "
+  probe_token=""
   for i in $(seq 1 60); do
-    pending=0
-    for probe in \
-      "POST /api/auth/login" \
-      "GET /api/v1/topics" \
-      "GET /api/exams" \
-      "GET /api/analytics/leaderboard" \
-      "GET /api/notifications/templates" \
-      "GET /api/certificates/verify/nonexistent-token" \
-      "GET /api/ai/chat/sessions" ; do
-      method="${probe%% *}"; path="${probe#* }"
-      if [ "$method" = "POST" ]; then
-        code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 -X POST \
-                 "http://localhost:8080$path" -H 'Content-Type: application/json' \
-                 -d '{"email":"none@ioes.com","password":"none"}' 2>/dev/null)"
-      else
+    # (Re)lay token — auth-service can san sang truoc
+    if [ -z "$probe_token" ]; then
+      probe_token="$(curl -s -m 8 -X POST http://localhost:8080/api/auth/login \
+        -H 'Content-Type: application/json' \
+        -d '{"email":"admin@ioes.com","password":"Test@123"}' 2>/dev/null \
+        | python3 -c "
+import sys,json
+try:
+    d=json.load(sys.stdin); print((d.get('data') or {}).get('accessToken',''))
+except Exception:
+    print('')
+" 2>/dev/null)"
+    fi
+
+    if [ -n "$probe_token" ]; then
+      pending=0
+      for path in \
+        "/api/v1/topics" \
+        "/api/exams" \
+        "/api/analytics/leaderboard" \
+        "/api/notifications/templates" \
+        "/api/certificates/verify/nonexistent-token" \
+        "/api/ai/chat/sessions" ; do
         code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 \
+                 -H "Authorization: Bearer $probe_token" \
                  "http://localhost:8080$path" 2>/dev/null)"
-      fi
-      [ "$code" = "500" ] || [ "$code" = "000" ] && pending=$((pending + 1))
-    done
-    [ "$pending" -eq 0 ] && { ok "Gateway da route duoc tat ca service"; break; }
+        # 500 = gateway chua tim thay instance trong Eureka registry
+        [ "$code" = "500" ] && pending=$((pending + 1))
+      done
+      [ "$pending" -eq 0 ] && { ok "Gateway da route duoc tat ca service"; break; }
+    fi
     printf "."
     sleep 5
-    [ "$i" = "60" ] && { printf "\n"; warn "Con $pending route chua san sang — smoke test se fail."; }
+    [ "$i" = "60" ] && { printf "\n"; warn "Gateway chua route duoc het — smoke test se fail."; }
   done
 
   # Chay smoke test. Retry 3 lan: gateway can them vai nhip de dong bo

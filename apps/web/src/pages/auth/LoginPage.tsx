@@ -15,31 +15,35 @@ import type { User } from '@/types/db';
  * thì sẽ báo sai mật khẩu, đúng như mong đợi.
  *
  * Khối này chỉ hiện khi `import.meta.env.DEV`, để mật khẩu không lọt vào gói
- * build production. `database/seeds` hiện đang trống nên các nút này chưa đăng
- * nhập được cho tới khi có seed tạo đúng bốn tài khoản dưới đây.
+ * build production.
+ *
+ * Danh sách này phải khớp với seed trong
+ * `services/auth-service/src/main/resources/db/migration/V1__init_schema.sql`
+ * (Flyway tự seed khi auth-service khởi động lần đầu). Mọi tài khoản seed
+ * đều dùng mật khẩu `Test@123`.
  */
 const SHOW_DEMO_ACCOUNTS = import.meta.env.DEV;
 
 const DEMO_ACCOUNTS: Array<{ label: string; email: string; password: string }> = [
   {
-    label: 'Admin',
-    email: 'minh.nv@fpt.edu.vn',
-    password: 'admin123',
+    label: 'Super Admin',
+    email: 'admin@ioes.com',
+    password: 'Test@123',
   },
   {
-    label: 'Super Admin',
-    email: 'super.admin@ioes.vn',
-    password: 'super123',
+    label: 'Admin',
+    email: 'admin2@ioes.com',
+    password: 'Test@123',
   },
   {
     label: 'Instructor',
-    email: 'a.nv@fpt.edu.vn',
-    password: 'instructor123',
+    email: 'instructor@ioes.com',
+    password: 'Test@123',
   },
   {
     label: 'Student',
-    email: 'nam.nh@fpt.edu.vn',
-    password: 'student123',
+    email: 'student@ioes.com',
+    password: 'Test@123',
   },
 ];
 
