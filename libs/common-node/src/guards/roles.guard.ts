@@ -38,6 +38,16 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('User has no role assigned');
     }
 
+    // SUPER_ADMIN là role cao nhất trong hệ thống (enum user_role của
+    // auth-service: super_admin, admin, instructor, student, guest). Nó phải
+    // thừa hưởng mọi quyền của các role thấp hơn, giống cách SecurityConfig
+    // của các Java service dùng hasAnyAuthority("admin", "super_admin").
+    // Không có mapping này thì super_admin bị chặn ở mọi endpoint có
+    // @Roles() vì role trong JWT là 'super_admin' còn guard so sánh UPPERCASE.
+    if (userRoles.includes('SUPER_ADMIN')) {
+      return true;
+    }
+
     // Check if user has AT LEAST ONE of required roles (OR semantics)
     const hasRole = requiredRoles.some((r) => userRoles.includes(r));
 
