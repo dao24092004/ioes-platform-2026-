@@ -82,6 +82,14 @@ export class CreateQuestionDto {
   questionText!: string;
 
   @IsEnum(QuestionType)
+  // BUG #73 fix: đặt cross-field validator ở property `questionType` (luôn có
+  // giá trị) thay vì ở `options`.
+  //
+  // Lý do: class-validator BỎ QUA toàn bộ validator của một property khi
+  // property đó là undefined. Đặt validator trên `options` khiến rule
+  // "CODING requires >= 1 testCase" không bao giờ chạy — vì CODING đúng ra
+  // không có options. Decorator phải nằm trên property luôn present.
+  @QuestionTypeOptionsMatch()
   questionType!: QuestionType;
 
   @IsEnum(Difficulty)
@@ -149,7 +157,6 @@ export class CreateQuestionDto {
   @ArrayMaxSize(10)
   @ValidateNested({ each: true })
   @Type(() => QuestionOptionDto)
-  @QuestionTypeOptionsMatch()
   @HasCorrectAnswer()
   options?: QuestionOptionDto[];
 

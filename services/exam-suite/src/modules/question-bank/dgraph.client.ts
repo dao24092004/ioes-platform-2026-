@@ -216,8 +216,11 @@ export class DgraphClient implements OnModuleInit {
     const response = await firstValueFrom(
       this.http.post(url, schema, {
         headers: {
-          'Content-Type': 'application/graphql',
           ...this.buildHeaders(),
+          // buildHeaders() đặt Content-Type: application/json (cho query).
+          // Admin schema endpoint của Dgraph yêu cầu application/graphql —
+          // đặt SAU spread để không bị ghi đè.
+          'Content-Type': 'application/graphql',
         },
         timeout: this.timeoutMs,
       }),

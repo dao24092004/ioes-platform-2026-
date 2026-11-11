@@ -149,12 +149,7 @@ export class GradingService {
       return this.requiresManual();
     }
 
-    const userValue =
-      userAnswer === 'true' || userAnswer === 't' || userAnswer === '1'
-        ? true
-        : userAnswer === 'false' || userAnswer === 'f' || userAnswer === '0'
-          ? false
-          : null;
+    const userValue = this.parseBooleanAnswer(userAnswer);
 
     if (userValue === null) {
       return {
@@ -246,6 +241,20 @@ export class GradingService {
     const t = text.toLowerCase().trim();
     if (t === 'true' || t === 'đúng') return true;
     if (t === 'false' || t === 'sai') return false;
+    return null;
+  }
+
+  /**
+   * Parse câu trả lời true/false của user.
+   *
+   * Phải dùng CÙNG bộ giá trị với optionTextToBoolean — trước đây user
+   * trả lời "đúng"/"sai" bị coi là invalid dù option đúng đã dùng đúng
+   * từ khóa đó (người Việt trả lời đúng bị chấm sai).
+   */
+  private parseBooleanAnswer(answer: string): boolean | null {
+    const a = answer.toLowerCase().trim();
+    if (a === 'true' || a === 't' || a === '1' || a === 'đúng') return true;
+    if (a === 'false' || a === 'f' || a === '0' || a === 'sai') return false;
     return null;
   }
 

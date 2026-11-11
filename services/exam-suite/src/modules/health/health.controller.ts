@@ -5,6 +5,7 @@ import {
   StructuredLogger,
 } from '@ioes/common-node';
 import { DgraphClient } from '../question-bank/dgraph.client';
+import { dbConfig } from '../../config/app.config';
 import { SkipThrottle } from '@nestjs/throttler';
 import { HealthCheckService, HealthCheck, TypeOrmHealthIndicator } from '@nestjs/terminus';
 import { Public as PublicDecorator } from '@ioes/common-node';
@@ -106,12 +107,17 @@ export class HealthController {
       };
     }
 
-    // Check Postgres via TypeORM connection
+    // Check Postgres qua TypeORM connection
     // (Module-level indicator sẽ tốt hơn, tạm thời check env)
-    if (process.env.DB_HOST && process.env.DB_NAME) {
+    //
+    // Dùng đúng tên env mà app.config.ts đọc (POSTGRES_HOST / EXAM_DB_NAME).
+    // Trước đây check DB_HOST / DB_NAME — biến này không tồn tại trong .env
+    // của repo nên postgres luôn bị coi là unhealthy và /health trả
+    // "degraded" dù Postgres vẫn hoạt động bình thường.
+    if (dbConfig.host && dbConfig.database) {
       dependencies.postgres = {
         healthy: true,
-        message: `connected to ${process.env.DB_NAME}`,
+        message: `connected to ${dbConfig.database}`,
       };
     }
 
