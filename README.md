@@ -35,7 +35,7 @@ Nền tảng thi trực tuyến microservice cho các tổ chức giáo dục, g
 ```bash
 # 1. Clone & copy env
 git clone <repo-url>
-cd AiProject
+cd ioes-platform-2026-
 cp .env.example .env
 
 # 2. Khởi động infrastructure (Postgres, Redis, MongoDB, Kafka, MinIO, Prometheus, Grafana, Jaeger)
@@ -50,25 +50,38 @@ make db-init
 # 4. Chạy migrations cho từng service (Flyway/JPA tự chạy khi service start)
 make migrate
 
-# 5. Khởi động services theo thứ tự (mỗi service 1 terminal)
-make dev-java    # discovery-service → config-server → api-gateway → auth-service → notification-service
-make dev-node    # exam-suite (Node.js)
-make dev-python  # ai-suite/api-gateway + ai-suite/ml-worker (Python)
-make dev-frontend  # apps/web (React + Vite)
+# 5. Build Java jars + khởi động toàn bộ application
+for s in discovery-service config-server api-gateway auth-service \
+         content-service analytics-service notification-service; do
+  (cd "services/$s" && mvn -q package -DskipTests)
+done
+./scripts/run-local-stack.sh   # 12 service + frontend, đúng thứ tự
+
+# 6. Kiểm tra
+make health-check
+./scripts/api-smoke-test.sh    # kỳ vọng: PASS=35 FAIL=0
+# (Thay cho các lệnh `make dev-node` / `dev-python` / `dev-frontend` cũ —
+#  `run-local-stack.sh` đã gộp Java + Node + Python + frontend về một lệnh.)
 ```
 
-> **Discovery & Config phải chạy trước tiên** — các service khác đăng ký với Eureka và load config từ Spring Cloud Config.
+> **Discovery & Config phải chạy trước tiên** — các service khác đăng ký với Eureka và load config từ Spring Cloud Config. `run-local-stack.sh` đã xử lý sẵn thứ tự này.
+>
+> **Dừng toàn bộ:** `./scripts/run-local-stack.sh --stop`
+>
+> 📖 Hướng dẫn đầy đủ (bảng port, xử lý sự cố, chạy từng service riêng):
+> [`docs/03-development/local-development-guide.md`](docs/03-development/local-development-guide.md)
 
 ### 1.3 Stack infrastructure (Docker Compose)
 
 | Service | Port | Mục đích |
 |---|---|---|
-| PostgreSQL 15 | 5432 | 10 DBs riêng (1 per service) |
+| PostgreSQL 15 | 5433 | 7 DBs riêng (1 per service) |
 | Redis 7 | 6379 | cache, session, leaderboard, rate limit |
 | MongoDB 7 | 27017 | document storage (replica set `rs0`, auth required) |
-| Kafka 3.7 | 9092 | async event streaming |
-| MinIO | 9000/9001 | S3-compatible object storage |
+| Kafka 3.7 | 9092 (internal) / 29092 (host) | async event streaming |
+| MinIO / RustFS | 9002 (API) / 9011 (Console) | S3-compatible object storage |
 | Milvus | 19530 | vector DB (cho AI embeddings) |
+| Dgraph alpha | 18081 (GraphQL) | graph DB cho question bank |
 | Prometheus | 9090 | metrics |
 | Grafana | 3001 | dashboards (admin/admin) |
 | Jaeger | 16686 | distributed tracing |
@@ -81,32 +94,31 @@ Khởi động chỉ infrastructure (không chạy app):
 
 ```bash
 cd infrastructure
-docker-compose up -d postgres redis mongodb kafka minio prometheus grafana jaeger
+docker compose up -d postgres redis mongodb kafka minio prometheus grafana jaeger
 ```
 
 ### 1.4 Build Java services
 
-**Build all Java modules** (from project root, includes `common-library`):
+> Repo **không có** `pom.xml` ở root — mỗi service là một Maven project riêng
+> (có `mvnw` kèm theo). Build từng service:
 
 ```bash
-cd /home/minhdao/projects/team/AiProject
-mvn install -DskipTests
+for s in discovery-service config-server api-gateway auth-service \
+         content-service analytics-service notification-service; do
+  (cd "services/$s" && mvn -q package -DskipTests)
+done
 ```
 
-**Build a specific service + its dependencies:**
-
-```bash
-mvn install -pl services/api-gateway -am -DskipTests
-```
-
-Flags: `-pl` = project list, `-am` = also make (build dependencies first), `-DskipTests` = skip tests.
+Output: `services/<name>/target/<name>-1.0.0.jar`.
 
 ### 1.5 Chạy từng service độc lập
 
-> **Lưu ý:** Trước khi chạy bất kỳ service nào, phải build toàn bộ modules trước:
-> ```bash
-> mvn install -DskipTests   # chạy từ project root
-> ```
+> Ưu tiên dùng `./scripts/run-local-stack.sh` (tự động đúng thứ tự + ghi log
+> vào `.local-logs/`). Các lệnh dưới đây dành cho khi bạn muốn debug riêng
+> một service.
+>
+> Nhớ dừng stack trước để tránh `EADDRINUSE`:
+> `./scripts/run-local-stack.sh --stop`
 
 #### Java services (Spring Boot 3 + Spring Cloud)
 
@@ -133,13 +145,20 @@ Mỗi service tự động:
 ```bash
 cd services/exam-suite     && pnpm install && pnpm start:dev   # port 9005
 cd services/blockchain-suite && pnpm install && pnpm start:dev # port 9200
+cd services/ai-suite/api-gateway && pnpm install && pnpm dev  # port 9100
 ```
+
+> `exam-suite` và `blockchain-suite` dùng path alias `@ioes/common-node` →
+> `libs/common-node/src`. Nếu `pnpm start:dev` lỗi alias, build lib trước:
+> `cd libs/common-node && ./node_modules/.bin/tsc -p tsconfig.build.json`
 
 #### Python services (FastAPI)
 
 ```bash
-cd services/ai-suite/api-gateway && pip install -e . && uvicorn main:app --reload  # port 9100
-cd services/ai-suite/ml-worker   && pip install -e . && uvicorn main:app --reload  # port 9101
+cd services/ai-suite/ml-worker
+python3.11 -m venv .venv
+.venv/bin/pip install -e . --no-deps
+.venv/bin/python -m uvicorn ml_worker.main:app --reload --port 9101
 ```
 
 #### Frontend (React 18 + Vite)
@@ -878,7 +897,7 @@ uWebSockets.js + Redis pub/sub để scale horizontally — nhiều node exam-su
 ### 4.3 Cấu trúc thư mục
 
 ```
-AiProject/
+ioes-platform-2026-/
 ├── apps/
 │   └── web/                        # Frontend React SPA
 ├── services/                       # 10 backend microservices

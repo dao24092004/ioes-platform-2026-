@@ -330,28 +330,11 @@ health-check: ## Check health of all services
 	@echo "$(BLUE)=== Health Check ===$(NC)"
 	@echo ""
 	@echo "Checking services..."
-
-	@echo -n "API Gateway: "; \
-	curl -s http://localhost:8080/actuator/health | grep -q "UP" && echo "$(GREEN)✓ UP$(NC)" || echo "$(RED)✗ DOWN$(NC)"
-
-	@echo -n "Auth Service: "; \
-	curl -s http://localhost:9000/actuator/health | grep -q "UP" && echo "$(GREEN)✓ UP$(NC)" || echo "$(RED)✗ DOWN$(NC)"
-
-	@echo -n "Content Service: "; \
-	curl -s http://localhost:9001/actuator/health | grep -q "UP" && echo "$(GREEN)✓ UP$(NC)" || echo "$(RED)✗ DOWN$(NC)"
-
-	@echo -n "Exam Suite: "; \
-	curl -s http://localhost:9005/health | grep -q "OK" && echo "$(GREEN)✓ UP$(NC)" || echo "$(RED)✗ DOWN$(NC)"
-
-	@echo -n "Redis: "; \
-	docker exec ioes-redis redis-cli ping | grep -q "PONG" && echo "$(GREEN)✓ UP$(NC)" || echo "$(RED)✗ DOWN$(NC)"
-
-	@echo -n "PostgreSQL: "; \
-	docker exec ioes-postgres pg_isready -U ioes | grep -q "accepting" && echo "$(GREEN)✓ UP$(NC)" || echo "$(RED)✗ DOWN$(NC)"
-
+	@echo ""
+	@bash scripts/health-check.sh
 	@echo ""
 
-health-service: ## Check health of specific service (Usage: make health-service SERVICE=auth-service)
+health-service: ## Check health of specific service (Usage: make health-service SERVICE=auth-service PORT=9000)
 	@echo -n "$(SERVICE): "; \
 	curl -s http://localhost:$(PORT)/actuator/health | grep -q "UP" && echo "$(GREEN)✓ UP$(NC)" || echo "$(RED)✗ DOWN$(NC)"
 
