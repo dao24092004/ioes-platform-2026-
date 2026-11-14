@@ -102,6 +102,12 @@ webauthn:
   # Challenge chỉ sống trong 5 phút — đủ cho người dùng bấm xác nhận trên thiết bị.
   challenge-ttl-seconds: ${WEBAUTHN_CHALLENGE_TTL:300}
   timeout-ms: ${WEBAUTHN_TIMEOUT_MS:60000}
+  # Rate limit cho endpoint public (beginAuthentication / completeAuthentication).
+  # Endpoint này không cần bí mật nào để gọi nên phải giới hạn tần suất —
+  # nếu không, kẻ tấn công dùng nó để liệt kê tài khoản và đầy Redis.
+  rate-limit:
+    max-requests: ${WEBAUTHN_RATE_LIMIT_MAX_REQUESTS:20}
+    window-seconds: ${WEBAUTHN_RATE_LIMIT_WINDOW_SECONDS:60}
 
 # Management
 management:

@@ -134,9 +134,19 @@ public class WebAuthnCryptoAdapter implements WebAuthnCryptoPort {
                         "type", descriptor.getType().getValue(),
                         "id", encode(descriptor.getId())))
                 .toList());
+        // `residentKey: required` — bắt buộc credential phải là discoverable.
+        //
+        // Đây là điều kiện để luồng đăng nhập không cần email: chỉ discoverable
+        // credential mới trả `userHandle` trong assertion (spec WebAuthn §5.1.3).
+        // Với `residentKey: preferred`, authenticator có thể lưu credential ở
+        // dạng non-resident ⇒ không trả userHandle ⇒ server không xác định
+        // được user.
+        //
+        // `userVerification: preferred` vẫn giữ nguyên: nhiều thiết bị không
+        // hỗ trợ UV bắt buộc, và passkey đồng bộ thường dùng PIN/pattern.
         payload.put("authenticatorSelection", Map.of(
-                "residentKey", "preferred",
-                "requireResidentKey", false,
+                "residentKey", "required",
+                "requireResidentKey", true,
                 "userVerification", "preferred"));
         payload.put("attestation", "none");
 

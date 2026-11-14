@@ -19,12 +19,17 @@ public interface WebAuthnUseCase {
     PasskeyCredential completeRegistration(UUID userId, RegistrationCommand command);
 
     /**
-     * Bắt đầu ceremony đăng nhập cho một email.
+     * Bắt đầu ceremony đăng nhập.
      *
-     * @throws com.ioes.common.exception.ApiException 401 khi email không tồn tại
-     *                                                  hoặc user chưa có passkey
+     * <p><b>Không nhận email.</b> Luồng dùng discoverable credential
+     * (usernameless): danh tính người dùng do authenticator trả về trong
+     * {@code userHandle} của assertion. Vì vậy endpoint này không có oracle
+     * nào để liệt kê tài khoản và không trả về {@code credentialId} nào.
+     *
+     * @throws com.ioes.common.exception.ApiException 401 nếu challenge không
+     *                                                  còn hạn
      */
-    AuthenticationOptions beginAuthentication(String email);
+    AuthenticationOptions beginAuthentication();
 
     /**
      * Hoàn tất ceremony đăng nhập: verify assertion rồi phát JWT.

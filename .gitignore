@@ -307,6 +307,12 @@ site/
 **/src/**/*.d.ts
 !**/src/**/*.d.ts.bak
 
+# Build artifact sinh ra khi `tsc -b` chạy ở gốc package (vite.config.js,
+# vite.config.d.ts...). Vite ưu tiên .js nên file .ts tương ứng bị bỏ qua —
+# đừng commit các file này.
+**/vite.config.js
+**/vite.config.d.ts
+
 # =============================
 # Runtime logs (NestJS write to *.err when stderr redirected)
 # =============================
@@ -365,3 +371,7 @@ drafts/
 
 # Local scratch logs & eval output (not for VCS)
 .local-logs/
+
+# Thư mục tạm do script demo passkey tạo trong apps/web (để resolve được
+# `playwright` từ node_modules của web app).
+apps/web/.passkey-demo-tmp/

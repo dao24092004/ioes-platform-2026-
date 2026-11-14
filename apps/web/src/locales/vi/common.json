@@ -230,7 +230,6 @@
     "passkey": {
       "loginButton": "Đăng nhập bằng passkey",
       "loginButtonPending": "Đang chờ xác nhận…",
-      "loginRequiresEmail": "Nhập email trước khi đăng nhập bằng passkey.",
       "unsupported": "Trình duyệt này không hỗ trợ passkey.",
       "add": "Thêm passkey",
       "adding": "Đang thêm…",

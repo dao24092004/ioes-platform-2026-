@@ -125,6 +125,20 @@ class WebAuthnServiceTest {
                         owner, List.of(credentialId), purpose)));
     }
 
+    /**
+     * Dựng user handle 16 byte từ UUID — mirror đúng {@code WebAuthnService.toUserHandle()}.
+     */
+    private byte[] userHandleOf(UUID id) {
+        byte[] bytes = new byte[16];
+        long msb = id.getMostSignificantBits();
+        long lsb = id.getLeastSignificantBits();
+        for (int i = 0; i < 8; i++) {
+            bytes[i] = (byte) (msb >>> (8 * (7 - i)));
+            bytes[8 + i] = (byte) (lsb >>> (8 * (7 - i)));
+        }
+        return bytes;
+    }
+
     // ---------------------------------------------------------------- registration
 
     @Nested
@@ -272,36 +286,44 @@ class WebAuthnServiceTest {
     class BeginAuthentication {
 
         @Test
-        @DisplayName("email không tồn tại trả cùng thông điệp như email không có passkey")
-        void unknownEmailAndNoPasskeyGiveSameMessage() {
-            when(userRepositoryPort.findByEmail("nam.nh@fpt.edu.vn")).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.beginAuthentication("nam.nh@fpt.edu.vn"))
-                    .isInstanceOf(ApiException.class)
-                    .hasMessage("Invalid email or passkey");
-
-            when(userRepositoryPort.findByEmail("nam.nh@fpt.edu.vn")).thenReturn(Optional.of(user));
-            when(credentialRepositoryPort.findByUserId(userId)).thenReturn(List.of());
-
-            assertThatThrownBy(() -> service.beginAuthentication("nam.nh@fpt.edu.vn"))
-                    .isInstanceOf(ApiException.class)
-                    .hasMessage("Invalid email or passkey");
-        }
-
-        @Test
-        @DisplayName("trả options kèm allowCredentials")
-        void returnsAllowCredentials() {
-            when(userRepositoryPort.findByEmail("nam.nh@fpt.edu.vn")).thenReturn(Optional.of(user));
-            when(credentialRepositoryPort.findByUserId(userId)).thenReturn(List.of(credential(0, false)));
+        @DisplayName("không tra cứu user theo email — không có oracle liệt kê tài khoản")
+        void doesNotLookUpUserByEmail() {
             when(cryptoPort.generateChallenge()).thenReturn(challenge);
             when(cryptoPort.createAuthenticationOptions(anyString(), any(), anyList(), any(), anyLong()))
                     .thenReturn(new WebAuthnCryptoPort.AuthenticationOptions(challenge, java.util.Map.of()));
 
-            service.beginAuthentication("nam.nh@fpt.edu.vn");
+            service.beginAuthentication();
+
+            verify(userRepositoryPort, never()).findByEmail(anyString());
+        }
+
+        @Test
+        @DisplayName("allowCredentials luôn rỗng — không rò credentialId nào")
+        void returnsEmptyAllowCredentials() {
+            when(cryptoPort.generateChallenge()).thenReturn(challenge);
+            when(cryptoPort.createAuthenticationOptions(anyString(), any(), anyList(), any(), anyLong()))
+                    .thenReturn(new WebAuthnCryptoPort.AuthenticationOptions(challenge, java.util.Map.of()));
+
+            service.beginAuthentication();
 
             ArgumentCaptor<List<byte[]>> allowIds = ArgumentCaptor.forClass(List.class);
             verify(cryptoPort).createAuthenticationOptions(anyString(), any(), allowIds.capture(), any(), anyLong());
-            assertThat(allowIds.getValue()).containsExactly(credentialId);
+            assertThat(allowIds.getValue()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("challenge được lưu nhưng không gắn userId")
+        void storesChallengeWithoutUserId() {
+            when(cryptoPort.generateChallenge()).thenReturn(challenge);
+            when(cryptoPort.createAuthenticationOptions(anyString(), any(), anyList(), any(), anyLong()))
+                    .thenReturn(new WebAuthnCryptoPort.AuthenticationOptions(challenge, java.util.Map.of()));
+
+            service.beginAuthentication();
+
+            ArgumentCaptor<WebAuthnChallengeStorePort.ChallengePayload> payload =
+                    ArgumentCaptor.forClass(WebAuthnChallengeStorePort.ChallengePayload.class);
+            verify(challengeStorePort).save(anyString(), payload.capture(), any());
+            assertThat(payload.getValue().userId()).isNull();
         }
     }
 
@@ -439,6 +461,63 @@ class WebAuthnServiceTest {
             assertThatThrownBy(() -> service.completeAuthentication(
                     new WebAuthnUseCase.AuthenticationCommand(
                             credentialId, null, new byte[]{1}, new byte[]{2}, new byte[]{3}),
+                    "127.0.0.1"))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessage("Invalid email or passkey");
+        }
+
+        @Test
+        @DisplayName("userHandle khớp chủ sở hữu credential thì đăng nhập được")
+        void acceptsMatchingUserHandle() {
+            stubChallengeStoreFor("authentication", userId);
+            when(cryptoPort.extractChallenge(any())).thenReturn(challenge);
+            when(credentialRepositoryPort.findByCredentialId(credentialId))
+                    .thenReturn(Optional.of(credential(0, false)));
+            when(userRepositoryPort.findById(userId)).thenReturn(Optional.of(user));
+            when(cryptoPort.verifyAuthentication(any(), any(), any(), any(), any(), any(), any(),
+                    any(), any(), any()))
+                    .thenReturn(new WebAuthnCryptoPort.VerifiedAuthentication(1L, false));
+            when(jwtTokenProvider.generateAccessToken(any(UserPrincipal.class))).thenReturn("access-token");
+            when(jwtTokenProvider.generateRefreshToken(any(UUID.class))).thenReturn("refresh-token");
+
+            WebAuthnUseCase.PasskeyLoginResult result = service.completeAuthentication(
+                    new WebAuthnUseCase.AuthenticationCommand(
+                            credentialId, userHandleOf(userId), new byte[]{1}, new byte[]{2}, new byte[]{3}),
+                    "127.0.0.1");
+
+            assertThat(result.user().getId()).isEqualTo(userId);
+        }
+
+        @Test
+        @DisplayName("userHandle của user khác thì bị từ chối — chống dùng credential của người khác")
+        void rejectsUserHandleOfAnotherUser() {
+            UUID otherUser = UUID.randomUUID();
+            stubChallengeStoreFor("authentication", userId);
+            when(cryptoPort.extractChallenge(any())).thenReturn(challenge);
+            when(credentialRepositoryPort.findByCredentialId(credentialId))
+                    .thenReturn(Optional.of(credential(0, false)));
+            when(userRepositoryPort.findById(userId)).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> service.completeAuthentication(
+                    new WebAuthnUseCase.AuthenticationCommand(
+                            credentialId, userHandleOf(otherUser), new byte[]{1}, new byte[]{2}, new byte[]{3}),
+                    "127.0.0.1"))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessage("Invalid email or passkey");
+        }
+
+        @Test
+        @DisplayName("userHandle dài sai chuẩn thì bị từ chối")
+        void rejectsMalformedUserHandle() {
+            stubChallengeStoreFor("authentication", userId);
+            when(cryptoPort.extractChallenge(any())).thenReturn(challenge);
+            when(credentialRepositoryPort.findByCredentialId(credentialId))
+                    .thenReturn(Optional.of(credential(0, false)));
+            when(userRepositoryPort.findById(userId)).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> service.completeAuthentication(
+                    new WebAuthnUseCase.AuthenticationCommand(
+                            credentialId, new byte[]{1, 2, 3}, new byte[]{1}, new byte[]{2}, new byte[]{3}),
                     "127.0.0.1"))
                     .isInstanceOf(ApiException.class)
                     .hasMessage("Invalid email or passkey");

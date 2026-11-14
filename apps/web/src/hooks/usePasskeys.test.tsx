@@ -117,26 +117,16 @@ describe('useLoginWithPasskey', () => {
 
     let user: unknown = null;
     await act(async () => {
-      user = await result.current.signInWithPasskey('nam.nh@fpt.edu.vn');
+      user = await result.current.signInWithPasskey();
     });
 
-    expect(loginOptions).toHaveBeenCalledWith('nam.nh@fpt.edu.vn');
+    // Không gửi email: luồng discoverable credential.
+    expect(loginOptions).toHaveBeenCalledWith();
     expect(getPasskeyAssertion).toHaveBeenCalledWith({ challenge: 'Y2hhbGxlbmdl', rpId: 'localhost' });
     expect(login).toHaveBeenCalled();
     expect(user).toMatchObject({ id: 'u-1', role: 'student' });
     expect(useAuthStore.getState().accessToken).toBe('access-token');
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
-  });
-
-  it('không gọi backend khi email trống', async () => {
-    const { result } = renderHook(() => useLoginWithPasskey(), { wrapper: makeWrapper() });
-
-    await act(async () => {
-      await result.current.signInWithPasskey('   ');
-    });
-
-    expect(loginOptions).not.toHaveBeenCalled();
-    expect(result.current.error).toBeTruthy();
   });
 
   it('không báo lỗi khi người dùng huỷ thao tác xác nhận', async () => {
@@ -147,7 +137,7 @@ describe('useLoginWithPasskey', () => {
     const { result } = renderHook(() => useLoginWithPasskey(), { wrapper: makeWrapper() });
 
     await act(async () => {
-      await result.current.signInWithPasskey('nam.nh@fpt.edu.vn');
+      await result.current.signInWithPasskey();
     });
 
     // Huỷ không phải lỗi — UI im lặng, không đỏ báo.
@@ -168,7 +158,7 @@ describe('useLoginWithPasskey', () => {
     const { result } = renderHook(() => useLoginWithPasskey(), { wrapper: makeWrapper() });
 
     await act(async () => {
-      await result.current.signInWithPasskey('nam.nh@fpt.edu.vn');
+      await result.current.signInWithPasskey();
     });
 
     expect(result.current.error).toBe('Invalid email or passkey');

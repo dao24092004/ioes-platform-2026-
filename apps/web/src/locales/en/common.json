@@ -247,7 +247,6 @@
     "passkey": {
       "loginButton": "Sign in with a passkey",
       "loginButtonPending": "Waiting for confirmation…",
-      "loginRequiresEmail": "Enter your email before signing in with a passkey.",
       "unsupported": "This browser does not support passkeys.",
       "add": "Add passkey",
       "adding": "Adding…",

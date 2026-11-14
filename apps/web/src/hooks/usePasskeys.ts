@@ -133,51 +133,45 @@ export function useDeletePasskey() {
  * Trả về `login` để trang đăng nhập tự quyết định khi nào điều hướng — hook
  * này không tự `navigate` để giữ quyền kiểm soát với luồng đăng nhập bằng mật
  * khẩu đang có sẵn.
+ *
+ * Không cần email: luồng dùng discoverable credential — trình duyệt hiển thị
+ * hộp thoại chọn passkey và trả về `userHandle` trong assertion.
  */
 export function useLoginWithPasskey() {
   const login = useAuthStore((s) => s.login);
   const [error, setError] = useState<string | null>(null);
 
-  const signInWithPasskey = useCallback(
-    async (email: string) => {
-      setError(null);
+  const signInWithPasskey = useCallback(async () => {
+    setError(null);
 
-      const normalizedEmail = email.trim().toLowerCase();
-      if (!normalizedEmail) {
-        setError('Nhập email trước khi đăng nhập bằng passkey.');
+    try {
+      const options = await webauthnApi.loginOptions();
+      const assertion = await getPasskeyAssertion(options);
+      const session = await webauthnApi.login(assertion);
+
+      const user: User = {
+        id: session.user.id,
+        email: session.user.email,
+        full_name: session.user.fullName,
+        role: session.user.role,
+        avatar_url: session.user.avatarUrl,
+      } as User;
+
+      login(user, session.accessToken);
+      return user;
+    } catch (err) {
+      const message = toPasskeyErrorMessage(err);
+      if (!message) {
+        // Người dùng huỷ — không báo lỗi.
         return null;
       }
-
-      try {
-        const options = await webauthnApi.loginOptions(normalizedEmail);
-        const assertion = await getPasskeyAssertion(options);
-        const session = await webauthnApi.login(assertion);
-
-        const user: User = {
-          id: session.user.id,
-          email: session.user.email,
-          full_name: session.user.fullName,
-          role: session.user.role,
-          avatar_url: session.user.avatarUrl,
-        } as User;
-
-        login(user, session.accessToken);
-        return user;
-      } catch (err) {
-        const message = toPasskeyErrorMessage(err);
-        if (!message) {
-          // Người dùng huỷ — không báo lỗi.
-          return null;
-        }
-        logger.warn('usePasskeys', 'Đăng nhập bằng passkey thất bại', {
-          reason: message,
-        });
-        setError(message);
-        return null;
-      }
-    },
-    [login],
-  );
+      logger.warn('usePasskeys', 'Đăng nhập bằng passkey thất bại', {
+        reason: message,
+      });
+      setError(message);
+      return null;
+    }
+  }, [login]);
 
   return { signInWithPasskey, error, setError };
 }
@@ -187,15 +181,12 @@ export function usePasskeyLoginFlow() {
   const navigate = useNavigate();
   const { signInWithPasskey, error, setError } = useLoginWithPasskey();
 
-  const start = useCallback(
-    async (email: string) => {
-      const user = await signInWithPasskey(email);
-      if (user) {
-        navigate(homeForRole(user.role));
-      }
-    },
-    [navigate, signInWithPasskey],
-  );
+  const start = useCallback(async () => {
+    const user = await signInWithPasskey();
+    if (user) {
+      navigate(homeForRole(user.role));
+    }
+  }, [navigate, signInWithPasskey]);
 
   return { start, error, setError };
 }

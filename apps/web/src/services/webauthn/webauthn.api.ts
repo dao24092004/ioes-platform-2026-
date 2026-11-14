@@ -34,12 +34,17 @@ export function register(payload: PasskeyRegistrationPayload): Promise<PasskeyCr
   );
 }
 
-/** Options đăng nhập bằng passkey cho một email. */
-export function loginOptions(email: string): Promise<PublicKeyCredentialRequestOptionsJSON> {
+/**
+ * Options đăng nhập bằng passkey.
+ *
+ * KHÔNG gửi email: luồng dùng discoverable credential (usernameless) — danh tính
+ * người dùng do authenticator trả về trong `userHandle` của assertion. Nhờ vậy
+ * server không có oracle để liệt kê tài khoản, và không cần `allowCredentials`
+ * (⇒ không rò `credentialId` nào).
+ */
+export function loginOptions(): Promise<PublicKeyCredentialRequestOptionsJSON> {
   return unwrap(
-    apiClient.post<ApiEnvelope<PublicKeyCredentialRequestOptionsJSON>>(`${BASE}/login/options`, {
-      email,
-    }),
+    apiClient.post<ApiEnvelope<PublicKeyCredentialRequestOptionsJSON>>(`${BASE}/login/options`),
   );
 }
 

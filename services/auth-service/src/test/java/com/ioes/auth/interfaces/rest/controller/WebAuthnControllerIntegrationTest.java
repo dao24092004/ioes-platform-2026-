@@ -3,11 +3,14 @@ package com.ioes.auth.interfaces.rest.controller;
 import com.ioes.auth.config.JwtAuthenticationFilter;
 import com.ioes.auth.config.SecurityConfig;
 import com.ioes.auth.domain.port.in.WebAuthnUseCase;
+import com.ioes.auth.infrastructure.security.ratelimit.WebAuthnRateLimitFilter;
+import com.ioes.auth.infrastructure.security.ratelimit.WebAuthnRateLimiter;
 import com.ioes.auth.interfaces.rest.support.ClientIpResolver;
 import com.ioes.common.dto.UserPrincipal;
 import com.ioes.common.exception.ApiException;
 import com.ioes.common.exception.GlobalExceptionHandler;
 import com.ioes.common.security.JwtTokenProvider;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
@@ -21,12 +24,14 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -49,7 +54,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtAuthenticationFilter.class,
         JwtTokenProvider.class,
         ClientIpResolver.class,
-        GlobalExceptionHandler.class
+        GlobalExceptionHandler.class,
+        WebAuthnRateLimitFilter.class
 })
 @TestPropertySource(properties = {
         "jwt.secret=unit-test-only-secret-value-must-be-at-least-256-bits-long-0123456789",
@@ -67,6 +73,19 @@ class WebAuthnControllerIntegrationTest {
 
     @MockBean
     private WebAuthnUseCase webAuthnUseCase;
+
+    /**
+     * Rate limiter bị mock vì {@code @WebMvcTest} không dựng Redis. Hành vi
+     * rate limit được kiểm tra riêng ở {@code WebAuthnRateLimiterTest}.
+     */
+    @MockBean
+    private WebAuthnRateLimiter webAuthnRateLimiter;
+
+    @BeforeEach
+    void allowAllRequests() {
+        when(webAuthnRateLimiter.tryAcquire(anyString(), anyString(), anyInt(), any(Duration.class)))
+                .thenReturn(WebAuthnRateLimiter.RateLimitResult.allowed(20));
+    }
 
     private String accessToken(UUID userId) {
         UserPrincipal principal = UserPrincipal.builder()
@@ -93,8 +112,28 @@ class WebAuthnControllerIntegrationTest {
     }
 
     @Test
-    void should_Return200_When_LoginOptions_ForKnownEmail() throws Exception {
-        when(webAuthnUseCase.beginAuthentication("nam.nh@fpt.edu.vn"))
+    void should_Return200_When_LoginOptions_WithoutEmail() throws Exception {
+        when(webAuthnUseCase.beginAuthentication())
+                .thenReturn(new WebAuthnUseCase.AuthenticationOptions(
+                        "Y2hhbGxlbmdl",
+                        Map.of("challenge", "Y2hhbGxlbmdl", "rpId", "localhost")));
+
+        mockMvc.perform(post("/webauthn/login/options")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.challenge").value("Y2hhbGxlbmdl"))
+                .andExpect(jsonPath("$.data.rpId").value("localhost"));
+    }
+
+    /**
+     * R-1: endpoint không được phân biệt được tài khoản nào tồn tại / đã có
+     * passkey. Client cũ vẫn gửi email — server phải bỏ qua và vẫn trả 200.
+     */
+    @Test
+    void should_Return200_When_LoginOptions_IgnoresEmailForCompatibility() throws Exception {
+        when(webAuthnUseCase.beginAuthentication())
                 .thenReturn(new WebAuthnUseCase.AuthenticationOptions(
                         "Y2hhbGxlbmdl",
                         Map.of("challenge", "Y2hhbGxlbmdl", "rpId", "localhost")));
@@ -103,29 +142,28 @@ class WebAuthnControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"nam.nh@fpt.edu.vn\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.challenge").value("Y2hhbGxlbmdl"))
-                .andExpect(jsonPath("$.data.rpId").value("localhost"));
+                .andExpect(jsonPath("$.success").value(true));
+
+        // Không được tra cứu theo email.
+        verify(webAuthnUseCase).beginAuthentication();
     }
 
+    /**
+     * R-2: response không được chứa credentialId thô của bất kỳ ai.
+     */
     @Test
-    void should_Return401_When_LoginOptions_WithUnknownEmail() throws Exception {
-        when(webAuthnUseCase.beginAuthentication(anyString()))
-                .thenThrow(ApiException.unauthorized("Invalid email or passkey"));
+    void should_ReturnEmptyAllowCredentials_When_LoginOptions() throws Exception {
+        when(webAuthnUseCase.beginAuthentication())
+                .thenReturn(new WebAuthnUseCase.AuthenticationOptions(
+                        "Y2hhbGxlbmdl",
+                        Map.of("challenge", "Y2hhbGxlbmdl", "rpId", "localhost",
+                                "allowCredentials", List.of())));
 
         mockMvc.perform(post("/webauthn/login/options")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"nobody@fpt.edu.vn\"}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.success").value(false));
-    }
-
-    @Test
-    void should_Return400_When_LoginOptions_WithoutEmail() throws Exception {
-        mockMvc.perform(post("/webauthn/login/options")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"\"}"))
-                .andExpect(status().isBadRequest());
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowCredentials").isEmpty());
     }
 
     @Test

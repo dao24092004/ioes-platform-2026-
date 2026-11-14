@@ -42,7 +42,8 @@ const creationOptions = {
 const requestOptions = {
   challenge: 'Y2hhbGxlbmdl',
   rpId: 'localhost',
-  allowCredentials: [{ type: 'public-key' as const, id: 'Y3JlZC1pZA' }],
+  // Discoverable credential: không có `allowCredentials` ⇒ không rò credentialId.
+  allowCredentials: [] as { type: 'public-key'; id: string }[],
 };
 
 beforeEach(() => {
@@ -70,12 +71,12 @@ describe('webauthn.api', () => {
     expect(post).toHaveBeenCalledWith('/api/auth/webauthn/register', payload);
   });
 
-  it('lấy options đăng nhập kèm email', async () => {
+  it('lấy options đăng nhập mà không gửi email', async () => {
     post.mockResolvedValue(ok(requestOptions));
-    await expect(loginOptions('nam.nh@fpt.edu.vn')).resolves.toMatchObject({ rpId: 'localhost' });
-    expect(post).toHaveBeenCalledWith('/api/auth/webauthn/login/options', {
-      email: 'nam.nh@fpt.edu.vn',
-    });
+    await expect(loginOptions()).resolves.toMatchObject({ rpId: 'localhost' });
+    // Không gửi body: server dùng discoverable credential nên không cần email,
+    // và không được lộ `allowCredentials` (chống enumeration + rò credentialId).
+    expect(post).toHaveBeenCalledWith('/api/auth/webauthn/login/options');
   });
 
   it('gửi assertion đăng nhập đúng đường dẫn', async () => {
@@ -124,7 +125,7 @@ describe('webauthn.api', () => {
     post.mockResolvedValue({
       data: { success: false, message: 'Invalid email or passkey', timestamp: '' },
     });
-    await expect(loginOptions('nobody@fpt.edu.vn')).rejects.toBeInstanceOf(ApiError);
+    await expect(loginOptions()).rejects.toBeInstanceOf(ApiError);
   });
 
   it('ném ApiError khi đăng ký passkey thất bại', async () => {

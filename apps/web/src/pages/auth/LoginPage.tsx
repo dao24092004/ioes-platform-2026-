@@ -117,19 +117,16 @@ export default function LoginPage() {
   /**
    * Đăng nhập bằng passkey.
    *
-   * Cần email trước vì backend dùng email để tìm passkey đã đăng ký — server
-   * trả về options kèm `allowCredentials`, rồi trình duyệt mới hỏi người dùng
-   * xác nhận.
+   * Không cần nhập email trước: luồng dùng discoverable credential — trình duyệt
+   * hiển thị hộp thoại chọn passkey và gửi kèm `userHandle` trong assertion.
+   * Nhờ vậy backend không cần biết trước email nên không có oracle liệt kê
+   * tài khoản.
    */
   const handlePasskeyLogin = async () => {
-    if (!email.trim()) {
-      setError(t('auth.passkey.loginRequiresEmail'));
-      return;
-    }
     setError('');
     setIsPasskeyLoading(true);
     try {
-      await startPasskeyLogin(email);
+      await startPasskeyLogin();
     } finally {
       setIsPasskeyLoading(false);
     }

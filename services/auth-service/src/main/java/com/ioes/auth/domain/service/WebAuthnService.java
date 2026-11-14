@@ -15,6 +15,7 @@ import com.ioes.common.security.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -140,33 +141,29 @@ public class WebAuthnService implements WebAuthnUseCase {
     // ---------------------------------------------------------------- authentication
 
     @Override
-    public AuthenticationOptions beginAuthentication(String email) {
-        // Cùng thông điệp cho "email không tồn tại" và "chưa có passkey" — không
-        // tiết lộ tài khoản nào tồn tại.
-        User user = userRepositoryPort.findByEmail(email.toLowerCase().trim())
-                .orElseThrow(() -> ApiException.unauthorized(INVALID_PASSKEY_MESSAGE));
-
-        List<WebAuthnCredential> credentials = credentialRepositoryPort.findByUserId(user.getId());
-        if (credentials.isEmpty()) {
-            throw ApiException.unauthorized(INVALID_PASSKEY_MESSAGE);
-        }
-
-        List<byte[]> allowIds = credentials.stream()
-                .map(WebAuthnCredential::getCredentialId)
-                .toList();
-        Set<String> transports = credentials.stream()
-                .map(WebAuthnCredential::getTransports)
-                .filter(Objects::nonNull)
-                .flatMap(Set::stream)
-                .collect(Collectors.toSet());
-
+    public AuthenticationOptions beginAuthentication() {
+        // KHÔNG tra cứu theo email.
+        //
+        // Trước đây endpoint này nhận email và trả 401 nếu user không tồn tại
+        // hoặc chưa có passkey — tạo ra oracle liệt kê tài khoản (HTTP 200 cho
+        // "có passkey", 401 cho "không có / không tồn tại"), và trả về cả
+        // credentialId thô trong allowCredentials.
+        //
+        // Nay dùng mô hình discoverable credential (usernameless): client không
+        // gửi email, server không biết "ai đang đăng nhập" cho tới khi assertion
+        // về — userHandle do authenticator trả trong assertion mới là danh tính.
+        // Endpoint luôn trả 200 với allowCredentials rỗng ⇒ không còn oracle nào.
         byte[] challenge = cryptoPort.generateChallenge();
         WebAuthnCryptoPort.AuthenticationOptions options = cryptoPort.createAuthenticationOptions(
-                configPort.relyingParty().id(), challenge, allowIds, transports, configPort.timeoutMillis());
+                configPort.relyingParty().id(), challenge, List.of(), Set.of(),
+                configPort.timeoutMillis());
 
+        // Challenge không gắn userId: ở bước này server chưa biết user nào sẽ
+        // assert. Danh tính được xác định ở completeAuthentication() qua
+        // userHandle (hoặc credentialId cho passkey cũ chưa discoverable).
         challengeStorePort.save(
                 challengeKey(PURPOSE_AUTHENTICATION, challenge),
-                new WebAuthnChallengeStorePort.ChallengePayload(user.getId(), allowIds, PURPOSE_AUTHENTICATION),
+                new WebAuthnChallengeStorePort.ChallengePayload(null, List.of(), PURPOSE_AUTHENTICATION),
                 Duration.ofSeconds(configPort.challengeTtlSeconds()));
 
         return new AuthenticationOptions(encode(challenge), options.payload());
@@ -181,6 +178,24 @@ public class WebAuthnService implements WebAuthnUseCase {
 
         User user = userRepositoryPort.findById(credential.getUserId())
                 .orElseThrow(() -> ApiException.unauthorized(INVALID_PASSKEY_MESSAGE));
+
+        // userHandle phải khớp với chủ sở hữu credential.
+        //
+        // Với discoverable credential, browser trả userHandle = UUID user. Nếu
+        // client gửi userHandle khác với user sở hữu credential thì đó là dấu
+        // hiệu cố đăng nhập bằng credential của người khác ⇒ từ chối.
+        //
+        // userHandle rỗng ⇒ fallback: credential được đăng ký trước khi bật
+        // chế độ discoverable, authenticator không trả userHandle. Nhánh này
+        // vẫn an toàn vì chữ ký vẫn phải khớp public key của credential.
+        if (command.userHandle() != null && command.userHandle().length > 0) {
+            UUID claimedUserId = userIdFromUserHandle(command.userHandle());
+            if (claimedUserId == null || !claimedUserId.equals(user.getId())) {
+                log.warn("userHandle does not match credential owner for credential {}",
+                        encode(command.credentialId()));
+                throw ApiException.unauthorized(INVALID_PASSKEY_MESSAGE);
+            }
+        }
 
         // Kiểm tra user còn dùng được không — cùng luật với luồng mật khẩu.
         if (!user.isActive()) {
@@ -253,6 +268,7 @@ public class WebAuthnService implements WebAuthnUseCase {
     }
 
     @Override
+    @Transactional
     public void deleteCredential(UUID userId, UUID credentialId) {
         if (!credentialRepositoryPort.deleteByIdAndUserId(credentialId, userId)) {
             throw ApiException.notFound("Passkey not found");
@@ -313,6 +329,26 @@ public class WebAuthnService implements WebAuthnUseCase {
             bytes[8 + i] = (byte) (lsb >>> (8 * (7 - i)));
         }
         return bytes;
+    }
+
+    /**
+     * Đảo ngược {@link #toUserHandle(UUID)} — biến 16 byte user handle về lại
+     * UUID của user.
+     *
+     * <p>Trả về {@code null} nếu độ dài không đúng 16 byte — nghĩa là client gửi
+     * user handle không hợp lệ ⇒ coi như không có user handle.
+     */
+    private UUID userIdFromUserHandle(byte[] userHandle) {
+        if (userHandle == null || userHandle.length != 16) {
+            return null;
+        }
+        long msb = 0L;
+        long lsb = 0L;
+        for (int i = 0; i < 8; i++) {
+            msb = (msb << 8) | (userHandle[i] & 0xFFL);
+            lsb = (lsb << 8) | (userHandle[8 + i] & 0xFFL);
+        }
+        return new UUID(msb, lsb);
     }
 
     /**

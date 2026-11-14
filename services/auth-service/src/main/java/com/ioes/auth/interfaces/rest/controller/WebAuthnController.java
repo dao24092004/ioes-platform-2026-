@@ -82,9 +82,12 @@ public class WebAuthnController {
 
     @PostMapping("/login/options")
     public ResponseEntity<ApiResponse<PublicKeyCredentialRequestOptionsResponse>> loginOptions(
-            @Valid @RequestBody WebAuthnLoginOptionsRequest request) {
+            @RequestBody(required = false) WebAuthnLoginOptionsRequest request) {
 
-        WebAuthnUseCase.AuthenticationOptions options = webAuthnUseCase.beginAuthentication(request.email());
+        // KHÔNG dùng `request` — endpoint này không cần email. Không tra cứu theo
+        // email để tránh oracle liệt kê tài khoản. `allowCredentials` luôn rỗng
+        // nên không có credentialId nào bị rò ra.
+        WebAuthnUseCase.AuthenticationOptions options = webAuthnUseCase.beginAuthentication();
 
         return ResponseEntity.ok(ApiResponse.success(
                 "Login options generated",
