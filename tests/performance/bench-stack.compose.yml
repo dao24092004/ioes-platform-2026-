@@ -1,0 +1,76 @@
+# Stack benchmark Dgraph — chạy ĐỘNG LẬP với instance `ioes-dgraph-alpha`.
+#
+# ## Vì sao cần instance riêng
+#
+# Benchmark nạp hàng chục nghìn node `bench-*` vào Dgraph. Nếu nạp vào instance
+# đang chạy (`ioes-dgraph-alpha`, port 18081) thì:
+#   - dữ liệu benchmark lẫn vào dữ liệu thật của `exam-suite` (read-side),
+#   - và mọi lần chạy lại sẽ cộng dồn, làm sai kết quả đo.
+#
+# ⇒ Dựng cặp `dgraph-zero` + `dgraph-alpha` riêng, volume riêng, port riêng
+#   (`18180` cho GraphQL). Instance này **không** nằm trong `docker-compose.yml`
+#   của production ⇒ không ảnh hưởng hệ thống đang chạy.
+#
+# ## Chạy
+#
+# ```bash
+# docker compose -f tests/performance/bench-stack.compose.yml up -d
+# # deploy schema
+# curl -X POST http://localhost:18180/admin/schema --data-binary \
+#   @database/schemas/dgraph/question-bank-schema.graphql
+# # dọn
+# docker compose -f tests/performance/bench-stack.compose.yml down -v
+# ```
+
+services:
+  bench-dgraph-zero:
+    image: dgraph/dgraph:v25.4.0
+    container_name: bench-dgraph-zero
+    restart: "no"
+    ports:
+      - "15080:5080"
+    command: dgraph zero --my=bench-dgraph-zero:5080
+    networks:
+      - bench-net
+
+  bench-dgraph-alpha:
+    image: dgraph/dgraph:v25.4.0
+    container_name: bench-dgraph-alpha
+    restart: "no"
+    depends_on:
+      - bench-dgraph-zero
+    ports:
+      - "18180:8080" # GraphQL + HTTP
+      - "18000:8000" # Ratel UI (debug)
+    volumes:
+      - bench_dgraph_data:/var/lib/dgraph
+    command:
+      - dgraph
+      - alpha
+      - --my=bench-dgraph-alpha:7080
+      - --zero=bench-dgraph-zero:5080
+      - --logtostderr
+      - --security=whitelist=172.16.0.0/12,127.0.0.1,10.0.0.0/8
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    networks:
+      - bench-net
+    deploy:
+      resources:
+        limits:
+          # 2G là KHÔNG ĐỦ: Dgraph v25 OOM (exit 137) khi upsert 20k node có
+          # index fulltext + nhiều edge. Đã thử 2G → OOM, 3G → OK.
+          memory: 3G
+
+volumes:
+  bench_dgraph_data:
+    name: bench_dgraph_data
+
+networks:
+  bench-net:
+    name: bench-net
+    driver: bridge

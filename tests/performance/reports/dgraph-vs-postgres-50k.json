@@ -1,0 +1,215 @@
+{
+  "generatedAt": "2026-11-15T17:22:09.969Z",
+  "environment": {
+    "platform": "linux x64",
+    "node": "v22.22.1",
+    "postgres": "PostgreSQL 15.19 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "dgraph": "v25.4.0 (single alpha, no sharding)",
+    "dataset": {
+      "q": "50000",
+      "t": "200",
+      "s": "400"
+    },
+    "iterations": 100,
+    "warmup": 20,
+    "fulltext_uses_gin": false
+  },
+  "results": [
+    {
+      "id": "S1-point-lookup",
+      "title": "Point lookup 1 câu hỏi theo id (+ join topic)",
+      "rationale": "Truy vấn nền của mọi màn hình chi tiết câu hỏi.",
+      "iterations": 100,
+      "dgraph_ms": {
+        "n": 100,
+        "min": 1.91,
+        "p50": 2.96,
+        "p95": 3.72,
+        "p99": 3.85,
+        "max": 3.92,
+        "mean": 2.96,
+        "stddev": 0.47
+      },
+      "postgres_ms": {
+        "n": 100,
+        "min": 0.79,
+        "p50": 1.11,
+        "p95": 1.42,
+        "p99": 1.43,
+        "max": 1.43,
+        "mean": 1.11,
+        "stddev": 0.2
+      },
+      "speedup_p50": 0.38,
+      "winner": "postgres"
+    },
+    {
+      "id": "S2-fulltext-search",
+      "title": "Full-text search từ khoá (OR), top-20 kèm tổng số",
+      "rationale": "Tìm kiếm trong ngân hàng câu hỏi — thao tác phổ biến nhất.",
+      "iterations": 100,
+      "dgraph_ms": {
+        "n": 100,
+        "min": 4.61,
+        "p50": 7.66,
+        "p95": 9.8,
+        "p99": 12.78,
+        "max": 17.12,
+        "mean": 7.67,
+        "stddev": 1.77
+      },
+      "postgres_ms": {
+        "n": 100,
+        "min": 4.24,
+        "p50": 5.6,
+        "p95": 10.09,
+        "p99": 11.49,
+        "max": 13.42,
+        "mean": 6.73,
+        "stddev": 2.21
+      },
+      "speedup_p50": 0.73,
+      "winner": "postgres"
+    },
+    {
+      "id": "S3-filter-paginate",
+      "title": "Filter theo topic + độ khó + ngôn ngữ, phân trang + tổng số",
+      "rationale": "Đường dẫn hot-path của REST API search trong `exam-suite`.",
+      "iterations": 100,
+      "dgraph_ms": {
+        "n": 100,
+        "min": 8.91,
+        "p50": 10.62,
+        "p95": 12.07,
+        "p99": 13.27,
+        "max": 17.96,
+        "mean": 10.74,
+        "stddev": 1.06
+      },
+      "postgres_ms": {
+        "n": 100,
+        "min": 2.36,
+        "p50": 3.8,
+        "p95": 9.1,
+        "p99": 9.62,
+        "max": 9.63,
+        "mean": 5.11,
+        "stddev": 2.35
+      },
+      "speedup_p50": 0.36,
+      "winner": "postgres"
+    },
+    {
+      "id": "S4-graph-traversal-depth1",
+      "title": "Graph traversal cấp 1: topic → questions (kèm đếm tổng)",
+      "rationale": "Đọc cạnh `topic` — quan hệ chính của Knowledge Graph.",
+      "iterations": 100,
+      "dgraph_ms": {
+        "n": 100,
+        "min": 2.98,
+        "p50": 4.03,
+        "p95": 4.92,
+        "p99": 9.14,
+        "max": 9.59,
+        "mean": 4.07,
+        "stddev": 0.94
+      },
+      "postgres_ms": {
+        "n": 100,
+        "min": 0.46,
+        "p50": 2.96,
+        "p95": 4.68,
+        "p99": 5.76,
+        "max": 5.9,
+        "mean": 2.27,
+        "stddev": 1.5
+      },
+      "speedup_p50": 0.73,
+      "winner": "postgres"
+    },
+    {
+      "id": "S5-graph-traversal-depth2",
+      "title": "Graph traversal cấp 2: topic → subTopics → questions",
+      "rationale": "Cây chủ đề nhiều cấp — truy vấn lộ trình ôn tập theo phân cấp.",
+      "iterations": 100,
+      "dgraph_ms": {
+        "n": 100,
+        "min": 2.11,
+        "p50": 3.06,
+        "p95": 4.17,
+        "p99": 4.44,
+        "max": 4.46,
+        "mean": 3.13,
+        "stddev": 0.51
+      },
+      "postgres_ms": {
+        "n": 100,
+        "min": 1.28,
+        "p50": 7.44,
+        "p95": 20.37,
+        "p99": 21.18,
+        "max": 23.57,
+        "mean": 8.92,
+        "stddev": 6
+      },
+      "speedup_p50": 2.43,
+      "winner": "dgraph"
+    },
+    {
+      "id": "S6-related-questions",
+      "title": "Câu hỏi liên quan: similarQuestions + prerequisites (self-join)",
+      "rationale": "Gợi ý câu ôn tiếp theo — tính năng cốt lõi của ngân hàng câu hỏi.",
+      "iterations": 100,
+      "dgraph_ms": {
+        "n": 100,
+        "min": 2.3,
+        "p50": 2.98,
+        "p95": 3.41,
+        "p99": 3.59,
+        "max": 3.64,
+        "mean": 2.96,
+        "stddev": 0.28
+      },
+      "postgres_ms": {
+        "n": 100,
+        "min": 9.55,
+        "p50": 10.98,
+        "p95": 13.12,
+        "p99": 13.38,
+        "max": 13.74,
+        "mean": 11.07,
+        "stddev": 1.05
+      },
+      "speedup_p50": 3.68,
+      "winner": "dgraph"
+    },
+    {
+      "id": "S7-group-by-aggregate",
+      "title": "Tổng hợp theo nhóm: count câu hỏi theo độ khó",
+      "rationale": "Dashboard thống kê ngân hàng câu hỏi theo chủ đề.",
+      "iterations": 100,
+      "dgraph_ms": {
+        "n": 100,
+        "min": 1.53,
+        "p50": 6.38,
+        "p95": 9.61,
+        "p99": 10.05,
+        "max": 10.9,
+        "mean": 5.46,
+        "stddev": 3.19
+      },
+      "postgres_ms": {
+        "n": 100,
+        "min": 0.33,
+        "p50": 0.87,
+        "p95": 1.18,
+        "p99": 1.27,
+        "max": 1.27,
+        "mean": 0.76,
+        "stddev": 0.28
+      },
+      "speedup_p50": 0.14,
+      "winner": "postgres"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "generatedAt": "2026-11-15T17:22:00.947Z",
+  "total": 10,
+  "matched": 10,
+  "subset": 0,
+  "mismatched": 0,
+  "results": [
+    {
+      "id": "V1-point-lookup",
+      "desc": "Lấy 1 câu hỏi theo id — kiểm tra đường dẫn primary key",
+      "verdict": "match",
+      "dgraph_count": 1,
+      "postgres_count": 1,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    },
+    {
+      "id": "V2-fulltext-single-term",
+      "desc": "Full-text 1 từ — so khớp tập id từ GIN(tsvector) vs anyoftext",
+      "verdict": "match",
+      "dgraph_count": 1553,
+      "postgres_count": 1553,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    },
+    {
+      "id": "V3-fulltext-multi-term",
+      "desc": "Full-text nhiều từ (OR) — `anyoftext` vs `to_tsquery` với `|`",
+      "verdict": "match",
+      "dgraph_count": 7595,
+      "postgres_count": 7595,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    },
+    {
+      "id": "V4-filter-by-topic",
+      "desc": "Filter theo topicId (hash index) — so tập id",
+      "verdict": "match",
+      "dgraph_count": 417,
+      "postgres_count": 417,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    },
+    {
+      "id": "V5-filter-topic-difficulty-language",
+      "desc": "Filter 3 chiều topic + difficulty + language — so tập id",
+      "verdict": "match",
+      "dgraph_count": 119,
+      "postgres_count": 119,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    },
+    {
+      "id": "V6-topic-questions-traversal",
+      "desc": "Traversal topic → questions — so tập id qua cạnh đồ thị",
+      "verdict": "match",
+      "dgraph_count": 417,
+      "postgres_count": 417,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    },
+    {
+      "id": "V7-related-questions",
+      "desc": "similarQuestions + prerequisites — so tập id qua self-join",
+      "verdict": "match",
+      "dgraph_count": 1,
+      "postgres_count": 1,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    },
+    {
+      "id": "V8-topic-hierarchy-depth2",
+      "desc": "Cây chủ đề 2 cấp (topic → subTopics → questions) — so tập id",
+      "verdict": "match",
+      "dgraph_count": 2138,
+      "postgres_count": 2138,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    },
+    {
+      "id": "V9-group-by-difficulty",
+      "desc": "Tổng hợp count theo độ khó — so giá trị count từng nhóm",
+      "verdict": "match",
+      "dgraph_count": 5,
+      "postgres_count": 5,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    },
+    {
+      "id": "V10-aggregate-total-count",
+      "desc": "Tổng số câu hỏi — so giá trị `aggregateQuestion.count`",
+      "verdict": "match",
+      "dgraph_count": 1,
+      "postgres_count": 1,
+      "only_in_dgraph": [],
+      "only_in_postgres": [],
+      "jaccard": 1
+    }
+  ]
+}
