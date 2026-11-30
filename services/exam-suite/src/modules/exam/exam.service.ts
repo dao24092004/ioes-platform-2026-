@@ -7,6 +7,8 @@ import { DataSource } from 'typeorm';
 import {
   ApiResponse,
   StructuredLogger,
+  isAdmin,
+  normalizeRole,
 } from '@ioes/common-node';
 import { Exam } from './entities/exam.entity';
 import { ExamAttempt, AttemptStatus } from './entities/exam-attempt.entity';
@@ -63,11 +65,11 @@ export class ExamService {
    * - Admin: tất cả exam chưa xoá mềm
    */
   async list(userId: string, role: string): Promise<ApiResponse<Exam[]>> {
-    if (role === 'ADMIN') {
+    if (isAdmin(role)) {
       const exams = await this.examRepo.findAllForAdmin();
       return ApiResponse.success(exams);
     }
-    if (role === 'INSTRUCTOR') {
+    if (normalizeRole(role) === 'INSTRUCTOR') {
       const exams = await this.examRepo.findByInstructor(userId);
       return ApiResponse.success(exams);
     }
@@ -192,7 +194,7 @@ export class ExamService {
    * chính mình. Trả về undefined nghĩa là không giới hạn.
    */
   private gradingScope(role: string, userId: string): string | undefined {
-    return role === 'ADMIN' ? undefined : userId;
+    return isAdmin(role) ? undefined : userId;
   }
 
   /**
@@ -223,7 +225,14 @@ export class ExamService {
     examId: string,
     userId: string,
     correlationId?: string,
-  ): Promise<ApiResponse<{ attempt: ExamAttempt; totalQuestions: number }>> {
+  ): Promise<
+    ApiResponse<{
+      attempt: ExamAttempt;
+      totalQuestions: number;
+      /** True nếu lượt đã hết hạn và vừa được auto-submit (xem B-4). */
+      expired?: boolean;
+    }>
+  > {
     // Pre-check (no transaction) - fail-fast nếu exam invalid
     const exam = await this.examRepo.findById(examId);
     if (!exam) throw new ExamNotFoundError(examId);
@@ -246,12 +255,23 @@ export class ExamService {
         this.logger.warn(
           `Resume expired attempt: attemptId=${existing.id} userId=${userId} examId=${examId}`,
         );
-        // Auto-submit expired attempt (inline, không cần consumer)
-        // Note: trả về expired indicator, client phải refresh attempt status
-        throw new HttpException(
-          'Attempt has expired - redirect to results',
-          HttpStatus.GONE,
+        // Attempt đã hết hạn → auto-submit ngay thay vì ném 410.
+        // Trước đây code ném HttpException(410) trong khi comment nói
+        // "Auto-submit expired attempt (inline)" ⇒ học viên quay lại đề quá
+        // hạn bị chặn, không vào được màn kết quả.
+        // Xem SPEC 2026-11-18 §2 B-4.
+        const expiredAttempt = await this.autoSubmitExpiredAttempt(
+          examId,
+          userId,
+          existing,
+          correlationId,
         );
+
+        return ApiResponse.success({
+          attempt: expiredAttempt,
+          totalQuestions: expiredAttempt.questionIds?.length ?? 0,
+          expired: true,
+        });
       }
 
       this.logger.log(
@@ -449,6 +469,74 @@ export class ExamService {
 
       attempt.status = AttemptStatus.CANCELLED;
       return ApiResponse.success(await em.save(ExamAttempt, attempt));
+    });
+  }
+
+  /**
+   * Auto-submit một attempt đã hết hạn.
+   *
+   * Đánh dấu attempt `EXPIRED`, chốt `submittedAt`, ghi snapshot rỗng và
+   * publish event `ExamSubmitted` (autoSubmitted = true) — đúng như một lần
+   * nộp bài bình thường, chỉ khác là do hệ thống chốt hộ.
+   *
+   * Vì sao nằm ở đây chứ không gọi `SubmissionService.submit()`:
+   * `SubmissionModule` đã import `ExamModule`; gọi ngược lại sẽ tạo
+   * circular dependency giữa hai module. Logic chốt bài hết hạn vốn đã
+   * thuộc về luồng "start/resume" nên đặt ở ExamService là hợp lý.
+   *
+   * Xem SPEC 2026-11-18 §2 B-4, §4 D-4.
+   */
+  private async autoSubmitExpiredAttempt(
+    examId: string,
+    userId: string,
+    attempt: ExamAttempt,
+    correlationId?: string,
+  ): Promise<ExamAttempt> {
+    return this.dataSource.transaction(async (em) => {
+      // Lock attempt để chống race với submit thủ công đang chạy song song.
+      const locked = await this.attemptRepo.findByIdForUpdate(em, attempt.id);
+      if (!locked) {
+        throw new HttpException('Attempt not found', HttpStatus.NOT_FOUND);
+      }
+
+      // Đã có người nộp trước đó (manual submit chạy song song) ⇒ trả về
+      // attempt hiện tại, không chốt lần nữa.
+      if (!locked.isActive()) {
+        return locked;
+      }
+
+      const submittedAt = new Date();
+      locked.status = AttemptStatus.EXPIRED;
+      locked.submittedAt = submittedAt;
+      locked.timeRemainingSeconds = 0;
+
+      const saved = await em.save(ExamAttempt, locked);
+
+      const answeredCount = 0;
+      const totalQuestions = saved.questionIds?.length ?? 0;
+
+      await this.eventsPublisher.publishSubmittedInTx(
+        em,
+        {
+          examId: saved.examId,
+          attemptId: saved.id,
+          userId: saved.userId,
+          submittedAt: submittedAt.toISOString(),
+          autoSubmitted: true,
+          answeredCount,
+          totalQuestions,
+          durationSeconds: Math.floor(
+            (submittedAt.getTime() - (saved.startedAt?.getTime() ?? submittedAt.getTime())) / 1000,
+          ),
+        },
+        correlationId,
+      );
+
+      this.logger.log(
+        `Exam auto-submitted (expired): attemptId=${saved.id} userId=${userId} examId=${examId}`,
+      );
+
+      return saved;
     });
   }
 

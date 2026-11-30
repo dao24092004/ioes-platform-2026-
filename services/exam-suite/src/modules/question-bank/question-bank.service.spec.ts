@@ -135,9 +135,98 @@ describe('QuestionBankService', () => {
       await service.searchQuestions(Object.assign(new SearchQuestionDto(), { topicId: 'topic-abc' }));
 
       const variables = dgraph.query.mock.calls[0][1] as any;
+      // `QuestionFilter` của Dgraph v25 KHÔNG có field `topic` (chỉ nhận
+      // scalar) ⇒ dùng `topicId` denormalized. Filter cũ `{ topic: { id: { eq } } }`
+      // làm Dgraph trả "unknown field topic" ⇒ endpoint trả HTTP 500.
       expect(variables.filters).toEqual(
         expect.objectContaining({
-          topic: { id: { eq: 'topic-abc' } },
+          topicId: { eq: 'topic-abc' },
+        }),
+      );
+      expect(variables.filters).not.toHaveProperty('topic');
+    });
+
+    it('should_filterByLanguage_When_provided', async () => {
+      dgraph.query.mockResolvedValue({
+        queryQuestion: [],
+        aggregateQuestion: { count: 0 },
+      } as any);
+
+      await service.searchQuestions(Object.assign(new SearchQuestionDto(), { language: 'vi' }));
+
+      const variables = dgraph.query.mock.calls[0][1] as any;
+      // `StringTermFilter` chỉ có `allofterms`/`anyofterms` và nhận MỘT string.
+      // `{ eq: 'vi' }` ⇒ Dgraph trả "unknown field eq".
+      expect(variables.filters).toEqual(
+        expect.objectContaining({
+          language: { allofterms: 'vi' },
+        }),
+      );
+    });
+
+    it('should_filterByDifficultyRange_When_minMaxProvided', async () => {
+      dgraph.query.mockResolvedValue({
+        queryQuestion: [],
+        aggregateQuestion: { count: 0 },
+      } as any);
+
+      await service.searchQuestions(
+        Object.assign(new SearchQuestionDto(), { minDifficulty: 2, maxDifficulty: 3 }),
+      );
+
+      const variables = dgraph.query.mock.calls[0][1] as any;
+      // Enum hash filter hỗ trợ `in: [...]` — EASY (2) và MEDIUM (3).
+      expect(variables.filters).toEqual(
+        expect.objectContaining({
+          difficulty: { in: ['EASY', 'MEDIUM'] },
+        }),
+      );
+    });
+
+    it('should_keepExactDifficulty_When_itIsInsideRange', async () => {
+      dgraph.query.mockResolvedValue({
+        queryQuestion: [],
+        aggregateQuestion: { count: 0 },
+      } as any);
+
+      await service.searchQuestions(
+        Object.assign(new SearchQuestionDto(), {
+          difficulty: Difficulty.HARD,
+          minDifficulty: 1,
+        }),
+      );
+
+      const variables = dgraph.query.mock.calls[0][1] as any;
+      // Trước đây khoảng [1..5] ghi đè `eq: HARD` ⇒ trả mọi độ khó.
+      expect(variables.filters.difficulty).toEqual({ eq: 'HARD' });
+    });
+
+    it('should_returnEmpty_When_exactDifficultyOutsideRange', async () => {
+      const result = await service.searchQuestions(
+        Object.assign(new SearchQuestionDto(), {
+          difficulty: Difficulty.HARD,
+          maxDifficulty: 2,
+        }),
+      );
+
+      expect(dgraph.query).not.toHaveBeenCalled();
+      expect(result.items).toEqual([]);
+      expect(result.meta.total).toBe(0);
+    });
+
+    it('should_excludeDeleted_When_buildingFilter', async () => {
+      dgraph.query.mockResolvedValue({
+        queryQuestion: [],
+        aggregateQuestion: { count: 0 },
+      } as any);
+
+      await service.searchQuestions(Object.assign(new SearchQuestionDto(), {}));
+
+      const variables = dgraph.query.mock.calls[0][1] as any;
+      // `has` nhận DANH SÁCH tên field.
+      expect(variables.filters).toEqual(
+        expect.objectContaining({
+          not: { has: ['deletedAt'] },
         }),
       );
     });

@@ -68,6 +68,12 @@ export class AttemptNotInGradedStateError extends BadRequestException {
   }
 }
 
+export class InvalidManualScoreError extends BadRequestException {
+  constructor(questionId: string) {
+    super(`Manual score for question ${questionId} must be a finite number`);
+  }
+}
+
 export class NoQuestionsError extends BadRequestException {
   constructor(examId: string) {
     super(`Exam has no questions: ${examId}`);

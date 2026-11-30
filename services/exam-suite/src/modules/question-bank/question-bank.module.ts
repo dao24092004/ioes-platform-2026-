@@ -14,6 +14,7 @@ import { ImageUploadService } from './storage/image-upload.service';
 import { BulkImportService } from './bulk-import/bulk-import.service';
 import { TopicSyncConsumer } from './topic-sync.consumer';
 import { ContentServiceClient } from './content-service.client';
+import { DgraphReferenceResolver } from './dgraph-reference.resolver';
 import {
   Question,
   QuestionOption,
@@ -60,6 +61,8 @@ import { KafkaModule } from '@ioes/common-node';
     // ADR-012: Topic sync từ content-service
     TopicSyncConsumer,
     ContentServiceClient,
+    // Resolve nested ref đầy đủ cho Dgraph v25 (xem dgraph-reference.resolver.ts)
+    DgraphReferenceResolver,
   ],
   exports: [
     QuestionBankService,
@@ -69,6 +72,7 @@ import { KafkaModule } from '@ioes/common-node';
     StorageService,
     ImageUploadService,
     ContentServiceClient,
+    DgraphReferenceResolver,
   ],
 })
 export class QuestionBankModule {}

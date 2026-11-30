@@ -12,6 +12,7 @@ import {
   HttpStatus,
   ParseUUIDPipe,
   Query,
+  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
@@ -103,10 +104,10 @@ export class UploadController {
     @TraceId() correlationId: string,
   ): Promise<ApiResponse<BulkImportResponse>> {
     if (!file) {
-      throw new Error('No file uploaded');
+      throw new BadRequestException('No file uploaded');
     }
     if (file.size === 0) {
-      throw new Error('Empty file');
+      throw new BadRequestException('Empty file');
     }
 
     const result = await this.bulkImport.importCsv(

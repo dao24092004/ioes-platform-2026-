@@ -12,6 +12,10 @@ export interface Topic {
   parentTopicId?: string;
   level: number;
   isActive: boolean;
+  /** Timestamp tạo topic (content-service `TopicResponse.createdAt`). */
+  createdAt?: string;
+  /** Timestamp cập nhật gần nhất (`TopicResponse.updatedAt`). */
+  updatedAt?: string;
 }
 
 /**

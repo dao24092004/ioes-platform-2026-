@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DgraphResyncService } from './dgraph-resync.service';
 import { Question } from './entities/question.entity';
@@ -62,6 +63,31 @@ describe('DgraphResyncService', () => {
       await expect(
         service.resyncAll(mockInstructor, {}),
       ).rejects.toThrow(/Only ADMIN/);
+    });
+
+    it('should_Allow_When_RoleIsSuperAdmin', async () => {
+      const mockSuperAdmin: UserPrincipalDto = Object.assign(
+        new UserPrincipalDto(),
+        {
+          userId: 'super-1',
+          email: 'super@test.com',
+          role: 'SUPER_ADMIN',
+        },
+      );
+
+      const qbMock: any = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockReturnThis(),
+        offset: jest.fn().mockReturnThis(),
+        clone: jest.fn(),
+        getCount: jest.fn().mockResolvedValue(0),
+        getMany: jest.fn().mockResolvedValue([]),
+      };
+      qbMock.clone.mockReturnValue(qbMock);
+      questionRepo.createQueryBuilder.mockReturnValue(qbMock);
+
+      await expect(service.resyncAll(mockSuperAdmin, {})).resolves.toBeDefined();
     });
   });
 
@@ -149,11 +175,28 @@ describe('DgraphResyncService', () => {
   });
 
   describe('resyncOne', () => {
-    it('should throw when question not found', async () => {
+    it('should throw NotFoundException when question not found', async () => {
       questionRepo.findOne.mockResolvedValue(null);
       await expect(
         service.resyncOne('non-existent', mockAdminUser),
-      ).rejects.toThrow(/not found/);
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw ForbiddenException when caller is not admin', async () => {
+      const mockStudentUser: UserPrincipalDto = Object.assign(
+        new UserPrincipalDto(),
+        {
+          userId: 'student-1',
+          email: 'student@test.com',
+          role: 'STUDENT',
+          tenantId: 't-1',
+        },
+      );
+
+      await expect(service.resyncOne('q-1', mockStudentUser)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(questionRepo.findOne).not.toHaveBeenCalled();
     });
 
     it('should create outbox event for existing question', async () => {

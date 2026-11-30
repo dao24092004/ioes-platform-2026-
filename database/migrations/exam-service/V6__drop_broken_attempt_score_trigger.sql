@@ -1,0 +1,45 @@
+-- V6: Drop broken attempt-score trigger.
+--
+-- WHY (SPEC 2026-11-18 §2 B-0 / B-5 / B-6):
+--
+--   calculate_attempt_score() từ V1__init_schema.sql có SQL lỗi:
+--
+--     passed = (SELECT percentage_score >= (SELECT passing_score FROM exams ...)
+--                FROM answers WHERE attempt_id = NEW.attempt_id)
+--
+--   Subquery ngoài cùng SELECT từ `answers` ⇒ trả MỘT DÒNG cho mỗi answer
+--   của attempt. Khi attempt có >= 2 answer (tức là mọi đề thi thực tế),
+--   PostgreSQL ném:
+--
+--     ERROR: more than one row returned by a subquery used as an expression
+--
+--   Trigger chạy AFTER UPDATE OF points_earned ON answers, và
+--   SubmissionService.gradeAttempt() gọi em.save(Answer, answersToUpdate)
+--   ⇒ lỗi SQL hỏng TOÀN BỘ transaction ⇒ em.save(ExamAttempt) không bao giờ
+--   chạy ⇒ attempt không bao giờ có score/passed và không bao giờ sang GRADED.
+--
+--   Đã kiểm chứng trên PostgreSQL 15.19 với function copy nguyên văn:
+--     - 1 answer  -> chạy được (score=40, max_score=40, percentage=100)
+--     - 2 answers -> ERROR, transaction aborted, attempt vẫn score=NULL
+--
+--   Ngoài lỗi cú pháp, trigger còn SAI về nghiệp vụ:
+--   max_score = SUM(answers.max_points) chỉ tính những câu học viên ĐÃ trả lời
+--   ⇒ bỏ trống 1 câu làm mẫu số nhỏ lại ⇒ phần trăm điểm bị thổi phồng.
+--   (Đề 100đ, bỏ trống câu 20đ, đúng 40/80 -> 50% thay vì 40%)
+--
+--   Trigger KHÔNG THỂ tính đúng max_score vì nó chỉ nhìn `answers`, không biết
+--   đề có bao nhiêu câu. SubmissionService.gradeAttempt() đã tính đúng
+--   maxScore từ questions.points ⇒ service là nguồn sự thật duy nhất.
+--
+--   `passed` trong trigger cũng đọc `percentage_score` của attempt ĐANG UPDATE
+--   ⇒ đọc giá trị CŨ (chưa được set trong cùng câu lệnh) ⇒ so sánh sai.
+--
+-- DECISION: xoá trigger + function. Service là nguồn sự thật duy nhất cho
+--   score / max_score / percentage_score / passed.
+--   (SPEC 2026-11-18 §4 D-1)
+--
+-- Lưu ý: V1 đã chạy ở môi trường dev/staging nên KHÔNG sửa V1, tạo V6 mới.
+
+DROP TRIGGER IF EXISTS calculate_score_trigger ON answers;
+
+DROP FUNCTION IF EXISTS calculate_attempt_score();

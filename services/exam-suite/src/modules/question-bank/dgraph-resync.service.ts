@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import {
@@ -10,6 +10,7 @@ import {
   QuestionEventPayload,
   EventEnvelope,
   OutboxEvent,
+  isAdmin,
 } from '@ioes/common-node';
 import { Question } from './entities/question.entity';
 import { DataSource } from 'typeorm';
@@ -78,8 +79,8 @@ export class DgraphResyncService {
     const startTime = Date.now();
     const startedAt = new Date();
 
-    if (user.role !== 'ADMIN') {
-      throw new Error('Only ADMIN can trigger resync');
+    if (!isAdmin(user.role)) {
+      throw new ForbiddenException('Only ADMIN can trigger resync');
     }
 
     this.logger.warn(
@@ -178,11 +179,21 @@ export class DgraphResyncService {
     questionId: string,
     user: UserPrincipalDto,
   ): Promise<{ eventId: string }> {
+    // Controller đã có @Roles('ADMIN'), nhưng `resyncAll` cũng kiểm tra ở
+    // tầng service — giữ hai đường vào cùng một quy tắc để không lệch nhau
+    // khi có caller khác gọi thẳng service.
+    if (!isAdmin(user.role)) {
+      throw new ForbiddenException('Only ADMIN can trigger resync');
+    }
+
     const question = await this.questionRepo.findOne({
       where: { id: questionId },
     });
     if (!question) {
-      throw new Error(`Question ${questionId} not found`);
+      // Dùng NotFoundException (404) chứ không phải Error thuần — Error thuần
+      // bị GlobalExceptionFilter đổi thành 500 "Internal server error", khiến
+      // client tưởng server chết. Không tồn tại là lỗi 4xx của client.
+      throw new NotFoundException(`Question ${questionId} not found`);
     }
 
     return this.dataSource.transaction(async (manager) => {

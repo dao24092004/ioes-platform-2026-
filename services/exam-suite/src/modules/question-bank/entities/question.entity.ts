@@ -57,6 +57,18 @@ export class Question {
   @Column({ type: 'uuid' })
   topicId!: string;
 
+  /**
+   * Section của đề thi mà câu hỏi này được gán vào.
+   *
+   * Nullable: câu hỏi trong question bank thuộc về topic, không bắt buộc
+   * thuộc đề thi nào. Chỉ câu hỏi đã gán vào đề mới có `sectionId`.
+   *
+   * Cột này được thêm bởi V5__add_questions_section_id.sql — V1 định nghĩa
+   * nó nhưng V2 định nghĩa lại bảng `questions` và bỏ mất.
+   */
+  @Column({ type: 'uuid', nullable: true })
+  sectionId?: string;
+
   @Column({ type: 'uuid', array: true, nullable: true })
   skillIds?: string[];
 

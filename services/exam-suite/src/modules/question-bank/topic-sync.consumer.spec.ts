@@ -28,7 +28,9 @@ describe('TopicSyncConsumer', () => {
 
   beforeEach(async () => {
     const dgraphMock = {
-      query: jest.fn(),
+      // Mặc định trả object rỗng để các call kiểm tra existence không văng lỗi
+      // "cannot read property of undefined".
+      query: jest.fn().mockResolvedValue({}),
     } as unknown as jest.Mocked<DgraphClient>;
 
     const kafkaMock = {
@@ -66,6 +68,25 @@ describe('TopicSyncConsumer', () => {
     processedRepo = module.get(getRepositoryToken(ProcessedEvent));
   });
 
+  /** Định tuyến mock theo tên operation thay vì thứ tự gọi. */
+  const routeDgraph = (routes: {
+    exists?: () => Promise<unknown>;
+    getTopic?: () => Promise<unknown>;
+  }) => {
+    (dgraph.query as jest.Mock).mockImplementation((q: string) => {
+      if (q.includes('TopicExists')) return routes.exists?.() ?? Promise.resolve({});
+      if (q.includes('GetTopicById')) return routes.getTopic?.() ?? Promise.resolve({});
+      return Promise.resolve({});
+    });
+  };
+  const callOf = (name: string) =>
+    (dgraph.query as jest.Mock).mock.calls.find((c) => c[0].includes(name));
+  const upsertHandler = () => (kafkaConsumer.subscribe as jest.Mock).mock.calls[0][1];
+
+  it('should be defined', () => {
+    expect(consumer).toBeDefined();
+  });
+
   it('should subscribe to 3 topic-related Kafka topics', () => {
     expect(kafkaConsumer.subscribe).toHaveBeenCalledTimes(3);
     expect(kafkaConsumer.subscribe).toHaveBeenCalledWith(
@@ -97,10 +118,7 @@ describe('TopicSyncConsumer', () => {
       },
     };
 
-    const subscribeCalls = (kafkaConsumer.subscribe as jest.Mock).mock.calls;
-    const upsertHandler = subscribeCalls[0][1];
-
-    await upsertHandler(envelope);
+    await upsertHandler()(envelope);
 
     expect(processedRepo.createQueryBuilder).toHaveBeenCalled();
     expect(dgraph.query).toHaveBeenCalledWith(
@@ -135,10 +153,7 @@ describe('TopicSyncConsumer', () => {
       },
     };
 
-    const subscribeCalls = (kafkaConsumer.subscribe as jest.Mock).mock.calls;
-    const upsertHandler = subscribeCalls[0][1];
-
-    await upsertHandler(envelope);
+    await upsertHandler()(envelope);
 
     expect(dgraph.query).not.toHaveBeenCalled();
   });
@@ -177,12 +192,127 @@ describe('TopicSyncConsumer', () => {
       },
     };
 
-    const subscribeCalls = (kafkaConsumer.subscribe as jest.Mock).mock.calls;
-    const upsertHandler = subscribeCalls[0][1];
-
-    await expect(upsertHandler(envelope)).rejects.toThrow('Dgraph error');
+    await expect(upsertHandler()(envelope)).rejects.toThrow('Dgraph error');
     expect(processedRepo.delete).toHaveBeenCalledWith({
       eventId: envelope.eventId,
+    });
+  });
+
+  describe('parentTopic resolution (Dgraph v25 nested-ref semantics)', () => {
+    /**
+     * Dgraph v25: nested `parentTopic: { id }` chỉ hợp lệ khi node CHA đã tồn
+     * tại. Nếu chưa, Dgraph cố tạo implicit node ⇒ đòi `name`/`slug`/
+     * `createdAt`/`updatedAt` ⇒ mutation reject ⇒ topic không sync được.
+     */
+
+    it('should_includeParentTopic_When_parentAlreadyInDgraph', async () => {
+      routeDgraph({ exists: () => Promise.resolve({ queryTopic: [{ id: 'parent-1' }] }) });
+
+      await upsertHandler()({
+        ...baseEnvelope,
+        payload: {
+          id: 'child-1',
+          name: 'Inheritance',
+          slug: 'inheritance',
+          parentTopicId: 'parent-1',
+          level: 1,
+        },
+      });
+
+      const upsertCall = callOf('UpsertTopic');
+      expect(upsertCall[1].input.parentTopic).toEqual({ id: 'parent-1' });
+      expect(upsertCall[1].input.parentTopicId).toBe('parent-1');
+    });
+
+    it('should_omitParentTopicButKeepParentTopicId_When_parentNotInDgraph', async () => {
+      routeDgraph({ exists: () => Promise.resolve({ queryTopic: [] }) });
+
+      await upsertHandler()({
+        ...baseEnvelope,
+        payload: {
+          id: 'child-2',
+          name: 'Polymorphism',
+          slug: 'polymorphism',
+          parentTopicId: 'parent-missing',
+          level: 1,
+        },
+      });
+
+      const upsertCall = callOf('UpsertTopic');
+      expect(upsertCall[1].input.parentTopic).toBeUndefined();
+      // Giữ id cha để khi cha sync xong thì gắn lại edge.
+      expect(upsertCall[1].input.parentTopicId).toBe('parent-missing');
+    });
+
+    it('should_linkWaitingChildren_When_parentIsUpserted', async () => {
+      routeDgraph({});
+
+      await upsertHandler()({
+        ...baseEnvelope,
+        payload: { id: 'parent-missing', name: 'OOP', slug: 'oop', level: 0 },
+      });
+
+      const calls = (dgraph.query as jest.Mock).mock.calls.map((c) => c[0] as string);
+      const upsertIdx = calls.findIndex((q) => q.includes('UpsertTopic'));
+      const linkIdx = calls.findIndex((q) => q.includes('LinkChildTopics'));
+      expect(upsertIdx).toBeGreaterThanOrEqual(0);
+      expect(linkIdx).toBeGreaterThan(upsertIdx);
+      expect(callOf('LinkChildTopics')[1]).toEqual({ id: 'parent-missing' });
+    });
+
+    it('should_failAndReleaseClaim_When_dgraphExistenceCheckFails', async () => {
+      // Nuốt lỗi rồi bỏ parentTopic sẽ đánh dấu event xong ⇒ mất liên kết
+      // cha–con vĩnh viễn. Phải throw để retry.
+      routeDgraph({ exists: () => Promise.reject(new Error('Dgraph unavailable')) });
+
+      const envelope = {
+        ...baseEnvelope,
+        payload: {
+          id: 'child-3',
+          name: 'Encapsulation',
+          slug: 'encapsulation',
+          parentTopicId: 'parent-1',
+          level: 1,
+        },
+      };
+
+      await expect(upsertHandler()(envelope)).rejects.toThrow('Dgraph unavailable');
+      expect(callOf('UpsertTopic')).toBeUndefined();
+      expect(processedRepo.delete).toHaveBeenCalledWith({ eventId: envelope.eventId });
+    });
+  });
+
+  describe('timestamps', () => {
+    const upsertInput = () => callOf('UpsertTopic')[1].input;
+
+    it('should_keepExistingCreatedAt_When_TopicUpdated', async () => {
+      routeDgraph({
+        getTopic: () =>
+          Promise.resolve({ getTopic: { createdAt: '2026-01-05T00:00:00.000Z' } }),
+      });
+
+      await upsertHandler()({
+        ...baseEnvelope,
+        eventType: 'TopicUpdated',
+        occurredAt: '2026-11-20T00:00:00.000Z',
+        payload: { id: 't-1', name: 'Renamed', slug: 'renamed', level: 0 },
+      });
+
+      expect(upsertInput().createdAt).toBe('2026-01-05T00:00:00.000Z');
+      expect(upsertInput().updatedAt).toBe('2026-11-20T00:00:00.000Z');
+    });
+
+    it('should_useEventTime_When_TopicIsNew', async () => {
+      routeDgraph({});
+
+      await upsertHandler()({
+        ...baseEnvelope,
+        occurredAt: '2026-11-20T00:00:00.000Z',
+        payload: { id: 't-new', name: 'New', slug: 'new', level: 0 },
+      });
+
+      expect(upsertInput().createdAt).toBe('2026-11-20T00:00:00.000Z');
+      expect(upsertInput().updatedAt).toBe('2026-11-20T00:00:00.000Z');
     });
   });
 });

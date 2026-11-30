@@ -13,6 +13,9 @@ import { DgraphClient } from './dgraph.client';
 import {
   UPSERT_TOPIC_MUTATION,
   DELETE_TOPIC_MUTATION,
+  TOPIC_EXISTS_QUERY,
+  GET_TOPIC_BY_ID_QUERY,
+  LINK_CHILD_TOPICS_MUTATION,
 } from './graphql/topic.queries';
 
 /**
@@ -121,6 +124,29 @@ export class TopicSyncConsumer {
     await this.processedRepo.delete({ eventId });
   }
 
+  /**
+   * Node topic cha đã tồn tại trong Dgraph chưa?
+   *
+   * Lỗi Dgraph được ném ra (không nuốt thành `false`): nuốt lỗi sẽ bỏ edge
+   * `parentTopic` rồi đánh dấu event đã xử lý ⇒ mất liên kết cha–con.
+   */
+  private async topicExists(topicId: string): Promise<boolean> {
+    const data = await this.dgraph.query<{ queryTopic?: Array<{ id: string }> }>(
+      TOPIC_EXISTS_QUERY,
+      { id: topicId },
+    );
+    return (data.queryTopic?.length ?? 0) > 0;
+  }
+
+  /** `createdAt` của node đã có trong Dgraph (nếu có). */
+  private async existingCreatedAt(topicId: string): Promise<string | undefined> {
+    const data = await this.dgraph.query<{ getTopic?: { createdAt?: string } }>(
+      GET_TOPIC_BY_ID_QUERY,
+      { id: topicId },
+    );
+    return data.getTopic?.createdAt ?? undefined;
+  }
+
   private async handleUpsert(
     envelope: EventEnvelope<TopicPayload>,
   ): Promise<void> {
@@ -133,17 +159,47 @@ export class TopicSyncConsumer {
     }
 
     const p = envelope.payload;
-    const input = {
-      id: p.id,
-      name: p.name,
-      slug: p.slug,
-      description: p.description,
-      parentTopic: p.parentTopicId ? { id: p.parentTopicId } : undefined,
-      level: p.level,
-    };
+    const eventTime = envelope.occurredAt ?? new Date().toISOString();
 
+    // Toàn bộ phần đọc Dgraph + ghi nằm trong try: lỗi bất kỳ ⇒ release claim
+    // và throw để Kafka retry, thay vì ghi dữ liệu thiếu rồi đánh dấu xong.
     try {
+      // Dgraph v25: nested `parentTopic: { id }` chỉ hợp lệ khi node CHA đã
+      // tồn tại. Nếu chưa, Dgraph cố tạo implicit node ⇒ đòi `name`/`slug`/
+      // `createdAt`/`updatedAt` ⇒ mutation reject ("type Topic requires a value
+      // for field name") ⇒ toàn bộ topic không sync được.
+      // ⇒ chỉ gắn `parentTopic` khi cha đã có; luôn lưu `parentTopicId` để khi
+      // cha sync xong thì LINK_CHILD_TOPICS_MUTATION gắn lại edge.
+      let parentTopic: { id: string } | undefined;
+      if (p.parentTopicId) {
+        if (await this.topicExists(p.parentTopicId)) {
+          parentTopic = { id: p.parentTopicId };
+        } else {
+          this.logger.warn(
+            `Parent topic ${p.parentTopicId} not in Dgraph yet — topic ${p.id} will be linked when the parent syncs`,
+          );
+        }
+      }
+
+      // `upsert: true` ghi đè mọi field gửi lên. `AddTopicInput` bắt buộc có
+      // `createdAt`, nên với node đã tồn tại phải gửi lại giá trị cũ — nếu gán
+      // thời điểm event, mỗi lần TopicUpdated sẽ làm "trôi" ngày tạo.
+      const createdAt = (await this.existingCreatedAt(p.id)) ?? eventTime;
+
+      const input = {
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        description: p.description,
+        parentTopic,
+        parentTopicId: p.parentTopicId,
+        level: p.level,
+        createdAt,
+        updatedAt: eventTime,
+      };
+
       await this.dgraph.query(UPSERT_TOPIC_MUTATION, { input });
+      await this.dgraph.query(LINK_CHILD_TOPICS_MUTATION, { id: p.id });
       this.logger.debug(
         `Synced ${envelope.eventType} topicId=${p.id} eventId=${envelope.eventId}`,
       );

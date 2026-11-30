@@ -246,7 +246,12 @@ export class AttemptRepository {
     const qb = this.repo
       .createQueryBuilder('a')
       .where('a.status = :submitted', { submitted: AttemptStatus.SUBMITTED })
-      .orderBy('a.submitted_at', 'ASC')
+      // Dùng TÊN PROPERTY (`submittedAt`), không phải tên cột (`submitted_at`).
+      // TypeORM tra cột theo property path khi build ORDER BY; truyền tên cột
+      // thô sẽ không resolve được metadata và ném
+      // "Cannot read properties of undefined (reading 'databaseName')".
+      // NamingStrategy tự đổi property -> `submitted_at` khi sinh SQL.
+      .orderBy('a.submittedAt', 'ASC')
       .take(limit);
 
     if (instructorId) {

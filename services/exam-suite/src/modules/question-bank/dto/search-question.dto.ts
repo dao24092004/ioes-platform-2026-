@@ -3,7 +3,6 @@ import {
   IsString,
   IsInt,
   IsEnum,
-  IsUUID,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -37,7 +36,14 @@ export class SearchQuestionDto {
   difficulty?: Difficulty;
 
   @IsOptional()
-  @IsUUID('4')
+  @IsString()
+  @MaxLengthEach(100)
+  // BUG #122 fix: trước đây `@IsUUID('4')` ⇒ endpoint search trả 400
+  // "topicId must be a UUID" với mọi topic có id không phải UUID v4 — mà
+  // schema Dgraph khai `id: String! @id` nên id hoàn toàn có thể là chuỗi
+  // bất kỳ (`t-p1`, `t-x`, hay UUID v1/v0 do seed tạo). `getTopicTree()`
+  // trả đúng id đó ⇒ UI lọc theo chính id backend vừa trả về ⇒ không được
+  // ràng buộc định dạng. Giống `GET /topics/:topicId/practice`.
   topicId?: string;
 
   @IsOptional()

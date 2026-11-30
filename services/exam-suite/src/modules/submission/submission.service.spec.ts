@@ -10,6 +10,7 @@ import { Answer } from '../exam/entities/answer.entity';
 import { AnswerSnapshot } from '../exam/entities/answer-snapshot.entity';
 import { Question } from '../question-bank/entities/question.entity';
 import { QuestionType, Difficulty } from '@ioes/common-node';
+import { InvalidManualScoreError } from '../exam/errors/exam.errors';
 
 /**
  * Test SubmissionService — luồng submit + grade.
@@ -407,6 +408,220 @@ describe('SubmissionService', () => {
 
       expect(result.data?.passed).toBe(false);
       expect(result.data?.score).toBe(0);
+    });
+
+    // ============ SPEC 2026-11-18 §2 B-3: luồng chấm tay ============
+    // Trước đây `manualScores` bị controller `void body` ném đi ⇒ đề có
+    // essay/coding kẹt ở status SUBMITTED vĩnh viễn, học viên không bao
+    // giờ nhận được điểm.
+    describe('manual grading (B-3)', () => {
+      const setupEssayAttempt = (answer: any) => {
+        em.findOne.mockResolvedValue(makeGradedAttempt());
+        attemptRepo.findByIdForUpdate.mockResolvedValue(makeGradedAttempt());
+        em.createQueryBuilder = jest.fn(() => ({
+          leftJoinAndSelect: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          getMany: jest.fn().mockResolvedValue([
+            makeQuestion('q1', QuestionType.ESSAY, 10),
+          ]),
+        }));
+        em.find.mockResolvedValue([answer]);
+        gradingService.autoGrade.mockReturnValue({
+          isCorrect: null,
+          pointsEarned: null,
+          requiresManual: true,
+        });
+      };
+
+      it('should_gradeManually_When_manualScoresProvided', async () => {
+        setupEssayAttempt({
+          questionId: 'q1',
+          answerText: 'long essay',
+          selectedOptionIds: [],
+          gradedAt: undefined,
+          pointsEarned: undefined,
+        });
+
+        const result = await service.gradeAttempt(
+          'att-1',
+          'instr-1',
+          'INSTRUCTOR',
+          { q1: { score: 7, feedback: 'Có căn cứ' } },
+        );
+
+        expect(result.data?.score).toBe(7);
+        expect(result.data?.maxScore).toBe(10);
+        expect(result.data?.percentageScore).toBe(70);
+        expect(result.data?.manualGradedCount).toBe(1);
+        expect(result.data?.finalGrading).toBe(true);
+      });
+
+      it('should_markGraded_When_manualGradingCompletes', async () => {
+        setupEssayAttempt({
+          questionId: 'q1',
+          answerText: 'long essay',
+          selectedOptionIds: [],
+          gradedAt: undefined,
+          pointsEarned: undefined,
+        });
+
+        const result = await service.gradeAttempt(
+          'att-1',
+          'instr-1',
+          'INSTRUCTOR',
+          { q1: { score: 10 } },
+        );
+
+        expect(result.data?.finalGrading).toBe(true);
+        // Attempt phải chuyển sang GRADED, không kẹt SUBMITTED.
+        const savedAttempt = em.save.mock.calls
+          .map((c: any[]) => c[1])
+          .find((a: any) => a?.id === 'att-1' && a?.status);
+        expect(savedAttempt?.status).toBe(AttemptStatus.GRADED);
+      });
+
+      it('should_clampManualScore_When_scoreExceedsQuestionPoints', async () => {
+        setupEssayAttempt({
+          questionId: 'q1',
+          answerText: 'long essay',
+          selectedOptionIds: [],
+          gradedAt: undefined,
+          pointsEarned: undefined,
+        });
+
+        const result = await service.gradeAttempt(
+          'att-1',
+          'instr-1',
+          'INSTRUCTOR',
+          { q1: { score: 999 } },
+        );
+
+        expect(result.data?.score).toBe(10);
+        expect(result.data?.percentageScore).toBe(100);
+      });
+
+      it.each([['abc'], [NaN], [Infinity], [undefined]])(
+        'should_rejectAndNotSave_When_manualScoreIsNotFinite (%p)',
+        async (score) => {
+          setupEssayAttempt({
+            questionId: 'q1',
+            answerText: 'long essay',
+            selectedOptionIds: [],
+            gradedAt: undefined,
+            pointsEarned: undefined,
+          });
+
+          await expect(
+            service.gradeAttempt('att-1', 'instr-1', 'INSTRUCTOR', {
+              q1: { score: score as unknown as number },
+            }),
+          ).rejects.toBeInstanceOf(InvalidManualScoreError);
+
+          // Không được lưu attempt với điểm NaN.
+          const savedAttempt = em.save.mock.calls
+            .map((c: any[]) => c[1])
+            .find((a: any) => a?.id === 'att-1' && a?.status);
+          expect(savedAttempt).toBeUndefined();
+        },
+      );
+
+      it('should_allowRegrade_When_attemptAlreadyGradedAndManualScoresProvided', async () => {
+        em.findOne.mockResolvedValue({
+          ...makeGradedAttempt(),
+          status: AttemptStatus.GRADED,
+        } as unknown as ExamAttempt);
+        attemptRepo.findByIdForUpdate.mockResolvedValue({
+          ...makeGradedAttempt(),
+          status: AttemptStatus.GRADED,
+        } as unknown as ExamAttempt);
+        em.createQueryBuilder = jest.fn(() => ({
+          leftJoinAndSelect: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          getMany: jest.fn().mockResolvedValue([
+            makeQuestion('q1', QuestionType.ESSAY, 10),
+          ]),
+        }));
+        em.find.mockResolvedValue([
+          {
+            questionId: 'q1',
+            answerText: 'long essay',
+            selectedOptionIds: [],
+            gradedAt: new Date(),
+            pointsEarned: 4,
+            maxPoints: 10,
+          },
+        ]);
+        gradingService.autoGrade.mockReturnValue({
+          isCorrect: null,
+          pointsEarned: null,
+          requiresManual: true,
+        });
+
+        const result = await service.gradeAttempt(
+          'att-1',
+          'instr-1',
+          'INSTRUCTOR',
+          { q1: { score: 8 } },
+        );
+
+        expect(result.data?.score).toBe(8);
+      });
+
+      it('should_keepPending_When_manualScoresMissing', async () => {
+        setupEssayAttempt({
+          questionId: 'q1',
+          answerText: 'long essay',
+          selectedOptionIds: [],
+          gradedAt: undefined,
+          pointsEarned: undefined,
+        });
+
+        const result = await service.gradeAttempt('att-1', 'instr-1', 'INSTRUCTOR');
+
+        expect(result.data?.finalGrading).toBe(false);
+        expect(result.data?.score).toBe(0);
+      });
+    });
+
+    // ============ SPEC 2026-11-18 §2 B-5: maxScore phải là tổng điểm đề ============
+    // maxScore tính từ `questions.points` (toàn bộ câu trong đề), KHÔNG phải
+    // từ SUM(answers.max_points) — nếu tính từ answers thì câu bị bỏ trống
+    // không có trong mẫu số ⇒ phần trăm điểm bị thổi phồng.
+    it('should_useTotalQuestionPoints_When_someQuestionsUnanswered', async () => {
+      em.findOne.mockResolvedValue({
+        ...makeGradedAttempt(),
+        questionIds: ['q1', 'q2', 'q3'],
+      } as unknown as ExamAttempt);
+      attemptRepo.findByIdForUpdate.mockResolvedValue({
+        ...makeGradedAttempt(),
+        questionIds: ['q1', 'q2', 'q3'],
+      } as unknown as ExamAttempt);
+      em.createQueryBuilder = jest.fn(() => ({
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([
+          makeQuestion('q1', QuestionType.MULTIPLE_CHOICE, 40),
+          makeQuestion('q2', QuestionType.MULTIPLE_CHOICE, 40),
+          makeQuestion('q3', QuestionType.MULTIPLE_CHOICE, 20),
+        ]),
+      }));
+      // Học viên chỉ trả lời q1 (đúng) và q2 (sai), bỏ trống q3 (20 điểm).
+      em.find.mockResolvedValue([
+        { questionId: 'q1', answerText: 'A', selectedOptionIds: ['opt1'] },
+        { questionId: 'q2', answerText: 'B', selectedOptionIds: ['opt2'] },
+      ]);
+      gradingService.autoGrade.mockImplementation((q: any) =>
+        q.id === 'q1'
+          ? { isCorrect: true, pointsEarned: 40, requiresManual: false }
+          : { isCorrect: false, pointsEarned: 0, requiresManual: false },
+      );
+
+      const result = await service.gradeAttempt('att-1', 'instr-1', 'INSTRUCTOR');
+
+      // maxScore = 40 + 40 + 20 = 100 (KHÔNG phải 80 = chỉ 2 câu đã trả lời)
+      expect(result.data?.maxScore).toBe(100);
+      // 40/100 = 40%, KHÔNG phải 40/80 = 50%
+      expect(result.data?.percentageScore).toBe(40);
     });
   });
 });

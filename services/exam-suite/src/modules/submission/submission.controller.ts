@@ -79,15 +79,18 @@ export class SubmissionController {
     passed: boolean;
     autoGradedCount: number;
     manualGradedCount: number;
+    manualPendingCount: number;
     finalGrading: boolean;
   }>> {
-    // Note: manualScores từ body sẽ được dùng trong Phase 2 cho manual grading
-    void body; // Suppress unused warning
+    // manualScores do instructor nhập cho câu essay/coding. Truyền xuống
+    // SubmissionService để attempt được tính lại điểm và chuyển sang GRADED.
+    // Xem SPEC 2026-11-18 §2 B-3.
     void examId; // examId chỉ dùng cho route
     return this.submissionService.gradeAttempt(
       attemptId,
       user.userId,
       user.role,
+      body?.manualScores,
     );
   }
 }

@@ -8,15 +8,22 @@
 
 /**
  * Full-text + multi-filter search across Question nodes.
- * Filters: questionText contains `q`, difficulty/questionType exact match,
- * topic.id / language exact match, excluding soft-deleted.
+ *
+ * Filters (verify trên Dgraph v25 — xem `question-bank.service.ts#buildFilter`):
+ * - `q`            → `questionText: { anyoftext }` (StringFullTextFilter)
+ * - `questionType` → `{ eq }` (enum hash)
+ * - `difficulty`   → `{ eq }` khi lọc đúng 1 mức, `{ in: [...] }` khi lọc khoảng
+ * - `topicId`      → `{ eq }` (StringHashFilter trên scalar `topicId`).
+ *                     KHÔNG dùng `topic: { id: { eq } }` — `QuestionFilter`
+ *                     không có field `topic` ⇒ Dgraph trả "unknown field topic".
+ * - `language`     → `{ allofterms }` (StringTermFilter, nhận MỘT string).
+ *                     KHÔNG dùng `{ eq }` ⇒ "unknown field eq".
+ * - soft delete    → `not: { has: ["deletedAt"] }` (HasFilter nhận danh sách tên field)
  *
  * Variables:
- *   filters: object - { questionType, difficulty, topicId, language, minDifficulty, maxDifficulty, questionText }
+ *   filters: object - { questionType, difficulty, topicId, language, questionText }
  *   limit: number
  *   offset: number
- *
- * Note: Dgraph auto-generates QuestionFilter with all scalar fields filterable.
  */
 export const SEARCH_QUESTIONS_QUERY = `
   query SearchQuestions($filters: QuestionFilter, $limit: Int!, $offset: Int!) {
@@ -30,8 +37,10 @@ export const SEARCH_QUESTIONS_QUERY = `
       language
       points
       tags
+      topicId
       createdAt
       updatedAt
+      publishedAt
       topic {
         id
         name
@@ -56,7 +65,7 @@ export const SEARCH_QUESTIONS_QUERY = `
  * Get a single Question node with full relations.
  */
 export const GET_QUESTION_QUERY = `
-  query GetQuestion($id: ID!) {
+  query GetQuestion($id: String!) {
     getQuestion(id: $id) {
       id
       questionText
@@ -156,7 +165,7 @@ export const LIST_ROOT_TOPICS_QUERY = `
  * directly (enum sort is lexical). Service-side sort by difficulty weight.
  */
 export const PRACTICE_PATH_QUERY = `
-  query PracticePath($topicId: ID!) {
+  query PracticePath($topicId: String!) {
     getTopic(id: $topicId) {
       id
       name
@@ -195,23 +204,37 @@ export const PRACTICE_PATH_QUERY = `
  * We fetch `limit + 5` and filter client-side to be safe.
  */
 export const SIMILAR_QUESTIONS_QUERY = `
-  query SimilarQuestions($id: ID!, $limit: Int!) {
+  query SimilarQuestions($id: String!, $limit: Int!) {
     getQuestion(id: $id) {
       similarQuestions(first: $limit) {
         id
         questionText
         difficulty
         questionType
+        # BUG #121 fix: toQuestionDto map topicId từ topic.id (quan hệ),
+        # nên query phải lấy topic { id } — thiếu nó ⇒ topicId rỗng ⇒ UI
+        # không biết câu hỏi liên quan thuộc chủ đề nào.
+        # Scalar topicId (denormalized) cũng lấy để làm fallback.
+        topicId
         topic {
+          id
           name
         }
       }
       topic {
-        questions(first: $limit, order: { asc: difficulty }) {
+        # KHÔNG order theo difficulty: đó là enum, Dgraph không sinh
+        # Difficulty vào QuestionOrderable nên query fail với
+        # "Expected type QuestionOrderable, found difficulty".
+        # Service tự sort theo trọng số độ khó.
+        questions(first: $limit, order: { desc: createdAt }) {
           id
           questionText
           difficulty
           questionType
+          topicId
+          topic {
+            id
+          }
         }
       }
     }
@@ -225,7 +248,7 @@ export const SIMILAR_QUESTIONS_QUERY = `
  */
 export const UPSERT_QUESTION_MUTATION = `
   mutation UpsertQuestion($input: AddQuestionInput!) {
-    addQuestion(input: [$input]) {
+    addQuestion(input: [$input], upsert: true) {
       question {
         id
       }
@@ -238,7 +261,7 @@ export const UPSERT_QUESTION_MUTATION = `
  * Avoids FK/replication issues if Dgraph is out-of-sync.
  */
 export const SOFT_DELETE_QUESTION_MUTATION = `
-  mutation SoftDeleteQuestion($id: ID!, $now: DateTime!) {
+  mutation SoftDeleteQuestion($id: String!, $now: DateTime!) {
     updateQuestion(input: { filter: { id: { eq: $id } }, set: { deletedAt: $now } }) {
       question {
         id
@@ -252,7 +275,7 @@ export const SOFT_DELETE_QUESTION_MUTATION = `
  * Hard delete (only for admin/GDPR) — use with extreme care.
  */
 export const DELETE_QUESTION_MUTATION = `
-  mutation DeleteQuestion($id: ID!) {
+  mutation DeleteQuestion($id: String!) {
     deleteQuestion(filter: { id: { eq: $id } }) {
       msg
       numUids

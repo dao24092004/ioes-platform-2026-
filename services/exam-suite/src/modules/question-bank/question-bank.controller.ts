@@ -119,9 +119,21 @@ export class QuestionBankController {
   @Roles('STUDENT', 'INSTRUCTOR', 'ADMIN')
   @RateLimit({ limit: 30, windowSec: 60 })
   @ApiOperation({ summary: 'Practice path cho 1 chủ đề' })
-  @ApiParam({ name: 'topicId', example: 'uuid' })
+  @ApiParam({
+    name: 'topicId',
+    example: 'uuid',
+    description:
+      'Dgraph node id của Topic. KHÔNG bắt buộc là UUID — schema Dgraph khai ' +
+      '`id: String! @id` nên topic có thể dùng id dạng chuỗi bất kỳ ' +
+      '(vd: `t-p1`, `t-x`). Vì vậy không dùng ParseUUIDPipe ở đây.',
+  })
   async practice(
-    @Param('topicId', new ParseUUIDPipe({ version: '4' })) topicId: string,
+    // BUG #122 fix: ParseUUIDPipe chặn các topic có id không phải UUID v4
+    // (vd: `t-p1`, `t-x` do test/topic-sync tạo) ⇒ endpoint trả 400
+    // "uuid v 4 is expected" dù topic ĐÃ tồn tại trong Dgraph.
+    // `getTopicTree()` trả về đúng `id` này ⇒ UI gọi lại bằng chính id đó
+    // ⇒ phải chấp nhận mọi string, không kiểm tra định dạng UUID.
+    @Param('topicId') topicId: string,
   ): Promise<ApiResponse<PracticePathDto | null>> {
     const result = await this.readService.getPracticePath(topicId);
     return ApiResponse.success(result);

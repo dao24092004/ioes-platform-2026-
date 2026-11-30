@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { PaginatedResponse, StructuredLogger } from '@ioes/common-node';
+import {
+  PaginatedResponse,
+  StructuredLogger,
+  DIFFICULTY_NUMERIC,
+} from '@ioes/common-node';
 import { DgraphClient } from './dgraph.client';
 import { SearchQuestionDto } from './dto/search-question.dto';
 import {
@@ -36,6 +40,11 @@ interface DgraphQuestionNode {
   createdAt: string;
   updatedAt: string;
   topic?: { id: string; name: string; slug: string };
+  /**
+   * Khóa chủ đề denormalized (scalar, index hash) — fallback khi query không
+   * lấy quan hệ `topic { id }`. Xem BUG #121.
+   */
+  topicId?: string;
   requiresSkills?: Array<{ id: string; name: string; slug: string }>;
   prerequisites?: Array<{ id: string; questionText: string; difficulty: string }>;
   dependents?: Array<{ id: string; questionText: string; difficulty: string }>;
@@ -132,6 +141,9 @@ interface SimilarResponse {
  *
  * @see docs/02-architecture/adr/ADR-001-use-dgraph-for-question-bank.md
  */
+/** Sentinel: bộ lọc mâu thuẫn, không câu hỏi nào khớp. */
+const NO_MATCH = Symbol('NO_MATCH');
+
 @Injectable()
 export class QuestionBankService {
   private readonly logger = new StructuredLogger(QuestionBankService.name);
@@ -148,6 +160,12 @@ export class QuestionBankService {
     const limit = dto.limit ?? 20;
     const offset = (page - 1) * limit;
     const filters = this.buildFilter(dto);
+
+    // Các ràng buộc loại trừ nhau (vd. difficulty=hard & maxDifficulty=2) ⇒
+    // không câu hỏi nào khớp. Trả rỗng luôn thay vì bỏ filter (trả tất cả).
+    if (filters === NO_MATCH) {
+      return PaginatedResponse.create([], page, limit, 0);
+    }
 
     const variables = {
       filters,
@@ -320,7 +338,7 @@ export class QuestionBankService {
       language: n.language,
       points: n.points,
       tags: n.tags,
-      topicId: n.topic?.id ?? '',
+      topicId: n.topic?.id ?? n.topicId ?? '',
       skillIds: n.requiresSkills?.map((s) => s.id),
       prerequisites: n.prerequisites?.map((p) => p.id),
       createdAt: n.createdAt,
@@ -363,7 +381,9 @@ export class QuestionBankService {
   // helpers
   // ========================================================================
 
-  private buildFilter(dto: SearchQuestionDto): Record<string, unknown> {
+  private buildFilter(
+    dto: SearchQuestionDto,
+  ): Record<string, unknown> | typeof NO_MATCH {
     // Dgraph v25 GraphQL: `has` nhận DANH SÁCH tên field (HasFilter), không
     // phải object. Dùng object `{ deletedAt: true }` sẽ khiến Dgraph trả
     // lỗi "enums must be ints or strings" → endpoint search trả 500.
@@ -382,19 +402,83 @@ export class QuestionBankService {
         filters['questionType'] = { eq: questionType };
       }
     }
-    if (dto.difficulty) {
-      const difficulty = toDgraphDifficulty(dto.difficulty);
-      if (difficulty) {
-        filters['difficulty'] = { eq: difficulty };
-      }
-    }
+
+    // Filter theo topic: `QuestionFilter` của Dgraph v25 CHỈ chứng scalar
+    // field của `Question` — KHÔNG có `topic` (quan hệ đồ thị không filter
+    // được). Dùng `filters.topic = { id: { eq } }` sẽ fail với
+    // "unknown field topic" ⇒ endpoint search trả HTTP 500.
+    // → dùng `topicId` (scalar denormalized, index hash) từ schema Dgraph.
+    // Quan hệ `topic: Topic!` vẫn còn nguyên cho graph traversal.
     if (dto.topicId) {
-      filters['topic'] = { id: { eq: dto.topicId } };
+      filters['topicId'] = { eq: dto.topicId };
     }
+
+    // `language` được index `@search(by: [term])` ⇒ filter là
+    // `StringTermFilter`, chỉ có `allofterms` / `anyofterms` và nhận MỘT
+    // string (không phải array). Dùng `{ eq: ... }` sẽ fail với
+    // "unknown field eq".
     if (dto.language) {
-      filters['language'] = { eq: dto.language };
+      filters['language'] = { allofterms: dto.language };
+    }
+
+    // Độ khó: `difficulty` (giá trị chính xác) và khoảng
+    // `minDifficulty`/`maxDifficulty` có thể cùng xuất hiện ⇒ phải lấy GIAO,
+    // không được để khoảng ghi đè giá trị chính xác.
+    const difficultyFilter = this.buildDifficultyFilter(dto);
+    if (difficultyFilter === NO_MATCH) {
+      return NO_MATCH;
+    }
+    if (difficultyFilter) {
+      filters['difficulty'] = difficultyFilter;
     }
 
     return filters;
+  }
+
+  /**
+   * Filter độ khó cho Dgraph (enum `Difficulty` index hash ⇒ hỗ trợ `eq`/`in`).
+   *
+   * - Không có ràng buộc nào ⇒ `undefined` (không filter).
+   * - Chỉ `difficulty` ⇒ `{ eq }`.
+   * - Có khoảng ⇒ `{ in: [...] }`; nếu có cả `difficulty` thì chỉ giữ nó khi
+   *   nằm trong khoảng.
+   * - Giao rỗng ⇒ `NO_MATCH`.
+   */
+  private buildDifficultyFilter(
+    dto: SearchQuestionDto,
+  ): { eq: string } | { in: string[] } | typeof NO_MATCH | undefined {
+    const exact = dto.difficulty ? toDgraphDifficulty(dto.difficulty) : undefined;
+    const range = this.buildDifficultyRange(dto);
+
+    if (range === undefined) {
+      return exact ? { eq: exact } : undefined;
+    }
+    const allowed = exact ? range.filter((d) => d === exact) : range;
+    if (allowed.length === 0) {
+      return NO_MATCH;
+    }
+    return allowed.length === 1 ? { eq: allowed[0] } : { in: allowed };
+  }
+
+  /**
+   * Map khoảng [minDifficulty, maxDifficulty] (số 1..5) sang danh sách
+   * enum `Difficulty` mà Dgraph chấp nhận (UPPERCASE).
+   *
+   * Trả `undefined` nếu không có ràng buộc khoảng; mảng rỗng nếu khoảng
+   * không chứa giá trị nào.
+   */
+  private buildDifficultyRange(dto: SearchQuestionDto): string[] | undefined {
+    const { minDifficulty, maxDifficulty } = dto;
+    if (minDifficulty === undefined && maxDifficulty === undefined) {
+      return undefined;
+    }
+
+    const min = minDifficulty ?? 1;
+    const max = maxDifficulty ?? 5;
+
+    return Object.entries(DIFFICULTY_NUMERIC)
+      .filter(([, value]) => value >= min && value <= max)
+      .map(([key]) => toDgraphDifficulty(key))
+      .filter((value): value is string => value !== undefined);
   }
 }

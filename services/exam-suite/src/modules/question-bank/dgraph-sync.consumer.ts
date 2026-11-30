@@ -21,6 +21,7 @@ import {
   toDgraphDifficulty,
   toDgraphQuestionType,
 } from './dgraph-enum.mapper';
+import { DgraphReferenceResolver } from './dgraph-reference.resolver';
 
 /**
  * Claim outcome - cho atomic idempotency check.
@@ -38,6 +39,7 @@ export class DgraphSyncConsumer {
     private readonly kafkaConsumer: KafkaConsumer,
     @InjectRepository(ProcessedEvent)
     private readonly processedRepo: Repository<ProcessedEvent>,
+    private readonly references: DgraphReferenceResolver,
     cfg: ConfigService,
   ) {
     this.consumerId =
@@ -143,35 +145,59 @@ export class DgraphSyncConsumer {
     }
 
     const p = envelope.payload;
-    const input = {
-      id: p.id,
-      questionText: p.questionText,
-      // Dgraph enum là UPPERCASE, Postgres là lowercase -> phải normalize.
-      questionType: toDgraphQuestionType(p.questionType),
-      difficulty: toDgraphDifficulty(p.difficulty),
-      points: p.points,
-      language: p.language,
-      hint: p.hint,
-      explanation: p.explanation,
-      estimatedTimeSeconds: p.estimatedTimeSeconds,
-      tags: p.tags,
-      topic: p.topicId ? { id: p.topicId } : undefined,
-      requiresSkills: p.skillIds?.map((id) => ({ id })),
-      prerequisites: p.prerequisites?.map((id) => ({ id })),
-      publishedAt: p.publishedAt,
-      createdBy: p.createdBy,
-      updatedBy: p.updatedBy,
-      createdAt: p.createdAt,
-      updatedAt: p.updatedAt,
-    };
 
+    // Dgraph v25 `upsert: true` với nested ref:
+    // - node đích đã tồn tại → `{ id }` là đủ.
+    // - node đích CHƯA tồn tại → Dgraph cố tạo implicit node ⇒ bắt buộc đủ
+    //   mọi field không-null của type đích, nếu không mutation bị reject:
+    //   "type Topic requires a value for field name" /
+    //   "type Question requires a value for field questionText".
+    // ⇒ resolve trước nested ref đầy đủ để không phụ thuộc thứ tự sync.
+    //
+    // Bước resolve nằm TRONG try: nó có thể throw (Dgraph/PostgreSQL lỗi) và khi
+    // đó claim phải được release, nếu không lần retry sẽ bị coi là duplicate.
     try {
+      const topicRef = p.topicId
+        ? await this.references.resolveTopic(p.topicId)
+        : undefined;
+      const prerequisites = topicRef
+        ? await this.references.resolvePrerequisites(p.prerequisites, topicRef)
+        : [];
+
+      const input = {
+        id: p.id,
+        questionText: p.questionText,
+        // Dgraph enum là UPPERCASE, Postgres là lowercase -> phải normalize.
+        questionType: toDgraphQuestionType(p.questionType),
+        difficulty: toDgraphDifficulty(p.difficulty),
+        points: p.points,
+        language: p.language,
+        hint: p.hint,
+        explanation: p.explanation,
+        estimatedTimeSeconds: p.estimatedTimeSeconds,
+        tags: p.tags,
+        topic: topicRef,
+        // `requiresSkills` cố tình KHÔNG gửi: hệ thống chưa có nguồn Skill
+        // (không có bảng `skills`, `skill_ids` NULL ở 100% câu hỏi) nên không
+        // thể sinh `Skill.name`/`Skill.slug` bắt buộc của schema Dgraph.
+        // Xem OQ-1 trong docs/03-development/specs/2026-11-15-dgraph-question-bank-sync-spec.md
+        prerequisites: prerequisites.length > 0 ? prerequisites : undefined,
+        // Denormalized read-model key để filter theo topic (QuestionFilter v25
+        // không có field `topic`) và để `aggregateQuestion(filter)` chạy được.
+        topicId: p.topicId,
+        publishedAt: p.publishedAt,
+        createdBy: p.createdBy,
+        updatedBy: p.updatedBy,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      };
+
       await this.dgraph.query(UPSERT_QUESTION_MUTATION, { input });
       this.logger.debug(
         `Upserted ${envelope.eventType} id=${envelope.eventId} questionId=${p.id}`,
       );
     } catch (err) {
-      // Claim succeeded but Dgraph failed → throw để retry
+      // Claim succeeded but resolve/Dgraph failed → throw để retry
       // Cần cleanup claim để lần retry có thể claim lại
       // Option A: leave claim, retry sẽ skip (BAD)
       // Option B: delete claim on failure (CHOSEN)

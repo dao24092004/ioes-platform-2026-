@@ -107,6 +107,11 @@ export class GradingService {
 
   /**
    * Grade multiple select - so sánh SET (order không quan trọng).
+   *
+   * Edge case quan trọng: câu hỏi KHÔNG có đáp án đúng nào (`correctOptions`
+   * rỗng) là **cấu hình sai**, không phải "học viên trả lời đúng". Nếu coi
+   * tập rỗng == tập rỗng là đúng thì học viên không chọn gì cũng nhận điểm
+   * đầy cho câu đó. Xem SPEC 2026-11-18 §2 B-1.
    */
   private gradeMultipleSelect(
     question: Question,
@@ -115,6 +120,15 @@ export class GradingService {
     const correctOptions = new Set(
       question.options?.filter((o) => o.isCorrect).map((o) => o.id) ?? [],
     );
+
+    // Không có đáp án đúng => chờ instructor xử lý, không tự chấm.
+    if (correctOptions.size === 0) {
+      this.logger.warn(
+        `MultiSelect ${question.id} has no correct option - manual grade required`,
+      );
+      return this.requiresManual();
+    }
+
     const selectedIds = new Set(answer.selectedOptionIds ?? []);
 
     const isCorrect =
@@ -173,10 +187,21 @@ export class GradingService {
 
   /**
    * Grade short answer - case-insensitive, trimmed match với các accepted values.
-   * Accepted values có thể là nhiều (synonyms) - lưu trong question.explanation (JSONB).
    *
-   * Convention: question.explanation chứa JSON `{"correctAnswers": ["Paris", "London"]}`
-   * cho short_answer questions.
+   * Accepted values nằm trong `question.explanation` theo convention JSON
+   * `{"correctAnswers": ["Paris", "London"]}` cho short_answer questions.
+   *
+   * Vì sao phải parse AN TOÀN (SPEC 2026-11-18 §2 B-2):
+   * `JSON.parse` chỉ ném lỗi khi chuỗi KHÔNG phải JSON hợp lệ. Một chuỗi
+   * text thường nhưng vô tình là JSON hợp lệ (`"42"`, `"true"`, `"null"`,
+   * `"[1,2]"`) sẽ đi qua nhánh try và cho `correctAnswers = undefined` ⇒
+   * `accepted = []` ⇒ câu hỏi bị treo chờ chấm tay vô hạn thay vì được chấm.
+   *
+   * Thứ tự ưu tiên:
+   * 1. Parse thành công + là plain object ⇒ metadata; dùng các string khác
+   *    rỗng trong `correctAnswers`. Không có ⇒ cần chấm tay.
+   * 2. Ngược lại ⇒ `explanation` nguyên chuỗi là MỘT đáp án đúng.
+   * 3. `explanation` rỗng ⇒ cần chấm tay.
    */
   private gradeShortAnswer(
     question: Question,
@@ -184,18 +209,9 @@ export class GradingService {
   ): GradingResult {
     const userAnswer = (answer.answerText ?? '').toLowerCase().trim();
 
-    // Try parse explanation as JSON metadata
     let accepted: string[] = [];
     if (question.explanation) {
-      try {
-        const parsed = JSON.parse(question.explanation) as {
-          correctAnswers?: string[];
-        };
-        accepted = parsed.correctAnswers ?? [];
-      } catch {
-        // Not JSON - use plain text as single accepted answer
-        accepted = [question.explanation];
-      }
+      accepted = this.extractAcceptedAnswers(question.explanation);
     }
 
     if (accepted.length === 0) {
@@ -215,6 +231,42 @@ export class GradingService {
       requiresManual: false,
       feedback: isCorrect ? 'Correct' : 'Answer does not match',
     };
+  }
+
+  /**
+   * Rút danh sách đáp án đúng được chấp nhận từ `explanation`.
+   *
+   * - Parse ra **plain object** ⇒ metadata: trả các string khác rỗng trong
+   *   `correctAnswers` (có thể rỗng ⇒ chấm tay).
+   * - Không phải JSON, hoặc JSON không phải object (`"42"`, `"true"`,
+   *   `"[1,2]"`) ⇒ `explanation` là một đáp án đúng dạng text thường.
+   */
+  private extractAcceptedAnswers(explanation: string): string[] {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(explanation);
+    } catch {
+      // Không phải JSON ⇒ text thường, coi như một đáp án đúng.
+      return [explanation];
+    }
+
+    // Plain object ⇒ đây là metadata, KHÔNG phải đáp án. Lấy `correctAnswers`
+    // hợp lệ; không có (`[]`, thiếu field, `{"note": ...}`) ⇒ trả rỗng để câu
+    // hỏi chuyển sang chấm tay. Nếu coi cả chuỗi JSON là đáp án đúng thì mọi
+    // học sinh đều bị chấm sai 0 điểm.
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      const list = (parsed as { correctAnswers?: unknown }).correctAnswers;
+      if (!Array.isArray(list)) {
+        return [];
+      }
+      return list.filter(
+        (v): v is string => typeof v === 'string' && v.trim().length > 0,
+      );
+    }
+
+    // JSON hợp lệ nhưng không phải object (vd "42", "true", "[1,2]") ⇒
+    // coi cả chuỗi gốc là một đáp án đúng.
+    return [explanation];
   }
 
   private requiresManual(): GradingResult {

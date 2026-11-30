@@ -46,7 +46,11 @@ Topic là chủ đề kiến thức, có cấu trúc phân cấp (cha → con).
 VD: 'OOP' → { 'Inheritance', 'Polymorphism', 'Encapsulation' }
 """
 type Topic {
-    id: ID!
+    # `String! @id` thay vì `ID!` — id tới từ content-service (UUID nội bộ
+    # của service khác) nên phải là external id. Chỉ khi có @id thì Dgraph
+    # mới sinh `upsert: Boolean` cho addTopic/addQuestion, và mới cho phép
+    # truyền `id` trong AddTopicInput.
+    id: String! @id
     name: String! @search(by: [term, fulltext])
     slug: String! @search(by: [exact])
     description: String @search(by: [fulltext])
@@ -54,11 +58,21 @@ type Topic {
     # Quan hệ phân cấp - 1 topic có nhiều sub-topic
     parentTopic: Topic @hasInverse(field: subTopics)
     subTopics: [Topic] @hasInverse(field: parentTopic)
+    # Id cha dạng scalar (denormalized từ content-service). Topic con có thể
+    # được sync TRƯỚC topic cha — khi đó chưa tạo được edge `parentTopic`.
+    # Lưu id để lúc topic cha sync xong, TopicSyncConsumer gắn lại edge cho
+    # mọi topic con có `parentTopicId` trỏ tới nó.
+    parentTopicId: String @search(by: [hash])
 
     # Câu hỏi thuộc topic này
     questions: [Question] @hasInverse(field: topic)
 
     # Metadata
+    # level = độ sâu trong cây chủ đề (0 = root) — lấy từ `topics.level` ở
+    # content-service. Đã bị thiếu trong schema cũ khiến TopicSyncConsumer
+    # gửi field lạ và Dgraph reject mutation.
+    level: Int
+
     createdAt: DateTime!
     updatedAt: DateTime!
 }
@@ -68,7 +82,7 @@ Skill là kỹ năng / kiến thức cần thiết để trả lời câu hỏi.
 VD: 'virtual method', 'abstract class', 'recursion'
 """
 type Skill {
-    id: ID!
+    id: String! @id
     name: String! @search(by: [term, fulltext])
     slug: String! @search(by: [exact])
     description: String
@@ -90,7 +104,10 @@ Question là câu hỏi trong ngân hàng câu hỏi ôn tập.
          Question --prerequisite_of--> Question (knowledge graph traversal).
 """
 type Question {
-    id: ID!
+    # `String! @id` thay vì `ID!` — id tới từ PostgreSQL (exam-suite) nên là
+    # external id; @id là điều kiện để Dgraph sinh `upsert` cho addQuestion
+    # và cho phép truyền `id` trong AddQuestionInput.
+    id: String! @id
 
     # Nội dung
     questionText: String! @search(by: [fulltext])
@@ -135,7 +152,19 @@ type Question {
     # ====== OWNERSHIP (reference tới user ở auth-service, không FK) ======
 
     createdBy: String!  # userId từ auth-service
+    updatedBy: String   # userId của người sửa gần nhất (đối xứng createdBy)
     courseId: String @search(by: [hash])  # reference tới content-service
+
+    # ====== DENORMALIZED READ-MODEL KEYS ======
+
+    # topicId là khóa scalar denormalized từ quan hệ `topic: Topic!` bên dưới.
+    # Lý do: `QuestionFilter` của Dgraph v25 CHỈ nhận scalar field — không có
+    # `topic` trong filter ⇒ `filters.topic = { id: { eq } }` fail với
+    # "unknown field topic" và làm endpoint search trả HTTP 500.
+    # Với topicId (index hash) ta filter được và `aggregateQuestion(filter)`
+    # vẫn chạy ⇒ giữ được `meta.total` mà không phải đổi sang nested query.
+    # Quan hệ đồ thị `topic` bên dưới vẫn giữ nguyên cho traversal.
+    topicId: String @search(by: [hash])
 
     # ====== VECTOR EMBEDDING cho recommendation ======
     # Dùng cho tìm câu hỏi tương tự (similarity search)
@@ -148,6 +177,11 @@ type Question {
     createdAt: DateTime! @search(by: [day])
     updatedAt: DateTime! @search(by: [day])
     deletedAt: DateTime  # soft delete
+
+    # Thời điểm câu hỏi được publish (lần publish đầu). Null với câu draft.
+    # ADR-011 đã Approved nhưng chưa implement — thiếu field này khiến
+    # Dgraph reject mutation với "unknown field: publishedAt".
+    publishedAt: DateTime @search(by: [day])
 }
 
 # =============================================================================
@@ -158,7 +192,7 @@ type Question {
 Option cho câu hỏi MCQ / multiple-select / true-false.
 """
 type QuestionOption {
-    id: ID!
+    id: String! @id
     question: Question!
     optionText: String! @search(by: [fulltext])
     isCorrect: Boolean!
@@ -171,7 +205,7 @@ type QuestionOption {
 Test case cho câu hỏi coding (auto-grading).
 """
 type TestCase {
-    id: ID!
+    id: String! @id
     question: Question!
     input: String!
     expectedOutput: String!
@@ -190,7 +224,7 @@ Lịch sử 1 lần student trả lời câu hỏi.
 Dùng để: gợi ý câu ôn lại, đánh giá độ khó thực tế.
 """
 type AttemptHistory {
-    id: ID!
+    id: String! @id
 
     # Reference tới user ở auth-service
     userId: String! @search(by: [hash])

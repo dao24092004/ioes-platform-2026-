@@ -21,8 +21,18 @@ import {
   AttemptNotActiveError,
   NotAttemptOwnerError,
   AttemptNotInGradedStateError,
+  InvalidManualScoreError,
 } from '../exam/errors/exam.errors';
 import { ExamEventsPublisher } from '../exam-events/exam-events.publisher';
+
+/**
+ * Điểm chấm tay do instructor nhập, key là questionId.
+ * Shape khớp `GradeExamDto.manualScores`.
+ */
+export type ManualScoresInput = Record<
+  string,
+  { score: number; feedback?: string }
+>;
 
 /**
  * Plain object shape cho answers trong submit payload.
@@ -249,12 +259,15 @@ export class SubmissionService {
    *
    * Security:
    * - Chỉ INSTRUCTOR của exam hoặc ADMIN mới trigger được
-   * - Re-grade: nếu attempt GRADED rồi, throw error
+   * - Re-grade: nếu attempt GRADED rồi, chỉ cho phép khi có `manualScores`
+   *   mới (instructor sửa điểm câu tự luận). Không có manualScores ⇒ throw,
+   *   chống ghi đè kết quả đã chấm bằng auto-grading.
    */
   async gradeAttempt(
     attemptId: string,
     callerUserId: string,
     callerRole: string,
+    manualScores?: ManualScoresInput,
     correlationId?: string,
   ): Promise<ApiResponse<{
     score: number;
@@ -262,7 +275,10 @@ export class SubmissionService {
     percentageScore: number;
     passed: boolean;
     autoGradedCount: number;
+    /** Tổng số câu cần chấm tay (đã chấm + còn chờ). */
     manualGradedCount: number;
+    /** Số câu còn CHỜ instructor chấm (0 khi finalGrading = true). */
+    manualPendingCount: number;
     finalGrading: boolean;
   }>> {
     return this.dataSource.transaction(async (em) => {
@@ -288,13 +304,18 @@ export class SubmissionService {
         }
       }
 
-      // Re-grade protection
-      if (attempt.status === AttemptStatus.GRADED) {
+      // Re-grade protection: attempt đã GRADED chỉ chấm lại được khi có
+      // manualScores mới (instructor sửa điểm câu essay/coding).
+      const hasManualScores =
+        !!manualScores && Object.keys(manualScores).length > 0;
+
+      if (attempt.status === AttemptStatus.GRADED && !hasManualScores) {
         throw new AttemptNotInGradedStateError(attemptId, attempt.status);
       }
       if (
         attempt.status !== AttemptStatus.SUBMITTED &&
-        attempt.status !== AttemptStatus.EXPIRED
+        attempt.status !== AttemptStatus.EXPIRED &&
+        attempt.status !== AttemptStatus.GRADED
       ) {
         throw new AttemptNotActiveError(attemptId, attempt.status);
       }
@@ -340,8 +361,21 @@ export class SubmissionService {
       );
 
       // Grade each answer
+      //
+      // Hai nhánh theo thứ tự ưu tiên:
+      // 1. Câu TỰ CHẤM ĐƯỢC (MCQ/TrueFalse/ShortAnswer) ⇒ auto-grading,
+      //    điểm do máy quyết định, không có chấm tay.
+      // 2. Câu TỰ LUẬN (Essay/Coding) ⇒ lấy điểm từ `manualScores` nếu
+      //    instructor đã nhập; nếu chưa nhập thì câu đó VẪN chờ chấm ⇒
+      //    attempt chưa chuyển sang GRADED (xem SPEC 2026-11-18 §2 B-3).
       let autoGradedScore = 0;
+      let manualGradedScore = 0;
+      // manualGradedCount = TỔNG số câu cần chấm tay (đã chấm + còn chờ).
+      // Giữ đúng semantics của contract cũ (exam-events.ts breakdown) để
+      // consumer không bị đổi ý nghĩa.
       let manualGradedCount = 0;
+      // manualPendingCount = số câu còn CHỜ instructor chấm.
+      let manualPendingCount = 0;
       let autoGradedCount = 0;
       const answersToUpdate: Answer[] = [];
 
@@ -352,25 +386,43 @@ export class SubmissionService {
           selectedOptionIds: answer?.selectedOptionIds,
         });
 
-        if (answer) {
-          if (!result.requiresManual) {
-            answer.isCorrect = result.isCorrect ?? undefined;
-            answer.pointsEarned = result.pointsEarned ?? 0;
-            answer.maxPoints = q.points;
-            answer.gradedAt = new Date();
-            answer.gradingFeedback = result.feedback;
-            answersToUpdate.push(answer);
+        if (!answer) continue;
 
-            autoGradedScore += result.pointsEarned ?? 0;
-            autoGradedCount++;
-          } else {
-            // Manual grade required - reset maxPoints cho instructor
-            answer.maxPoints = q.points;
-            answer.gradedAt = undefined;
-            answersToUpdate.push(answer);
-            manualGradedCount++;
-          }
+        if (!result.requiresManual) {
+          // 1. Auto-grading
+          answer.isCorrect = result.isCorrect ?? undefined;
+          answer.pointsEarned = result.pointsEarned ?? 0;
+          answer.maxPoints = q.points;
+          answer.gradedAt = new Date();
+          answer.gradingFeedback = result.feedback;
+          answersToUpdate.push(answer);
+
+          autoGradedScore += result.pointsEarned ?? 0;
+          autoGradedCount++;
+          continue;
         }
+
+        // 2. Câu tự luận — lấy điểm chấm tay (mới nhập hoặc đã lưu từ lần trước)
+        const manual = this.resolveManualScore(answer, q, manualScores);
+        manualGradedCount++;
+
+        if (manual) {
+          answer.pointsEarned = manual.pointsEarned;
+          answer.maxPoints = q.points;
+          answer.isCorrect = manual.pointsEarned === q.points;
+          answer.gradedAt = new Date();
+          answer.gradingFeedback = manual.feedback;
+          answersToUpdate.push(answer);
+
+          manualGradedScore += manual.pointsEarned;
+          continue;
+        }
+
+        // Chưa có điểm ⇒ câu này vẫn chờ instructor chấm.
+        answer.maxPoints = q.points;
+        answer.gradedAt = undefined;
+        answersToUpdate.push(answer);
+        manualPendingCount++;
       }
 
       // BULK save answers
@@ -378,17 +430,22 @@ export class SubmissionService {
         await em.save(Answer, answersToUpdate);
       }
 
+      // maxScore = tổng điểm của TOÀN BỘ câu hỏi trong đề, không phụ thuộc
+      // học viên có trả lời câu đó hay không. Tính từ `questions.points` chứ
+      // không phải SUM(answers.max_points) — nếu tính từ answers thì câu bị
+      // bỏ trống sẽ không có trong mẫu số ⇒ phần trăm điểm bị thổi phồng.
+      // Xem SPEC 2026-11-18 §2 B-5.
       const maxScore = orderedQuestions.reduce(
         (sum, q) => sum + q.points,
         0,
       );
-      const totalScore = autoGradedScore; // manual chưa chấm
+      const totalScore = autoGradedScore + manualGradedScore;
       const passingScore = attempt.exam?.passingScore ?? 0;
       const percentageScore =
         maxScore > 0 ? (totalScore / maxScore) * 100 : 0;
 
-      // Determine if final grading (no manual pending)
-      const finalGrading = manualGradedCount === 0;
+      // Determine if final grading (không còn câu nào chờ chấm tay)
+      const finalGrading = manualPendingCount === 0;
 
       // Update attempt
       lockedAttempt.score = totalScore;
@@ -415,7 +472,7 @@ export class SubmissionService {
           passed: Boolean(saved.passed),
           breakdown: {
             autoGradedScore,
-            manualGradedScore: 0,
+            manualGradedScore,
             autoGradedCount,
             manualGradedCount,
           },
@@ -435,9 +492,53 @@ export class SubmissionService {
         passed: Boolean(saved.passed),
         autoGradedCount,
         manualGradedCount,
+        manualPendingCount,
         finalGrading,
       });
     });
+  }
+
+  /**
+   * Resolve điểm chấm tay cho một câu.
+   *
+   * Nguồn theo thứ tự ưu tiên:
+   * 1. `manualScores[questionId]` — điểm instructor vừa nhập (được validate
+   *    trong [0, q.points]).
+   * 2. `answer.pointsEarned` đã lưu từ lần chấm tay trước (re-grade giữ điểm).
+   * 3. `null` — câu chưa được chấm tay.
+   *
+   * Chỉ áp dụng cho câu **cần chấm tay**. Câu tự chấm được không dùng
+   * đường này (điểm do auto-grading quyết định).
+   */
+  private resolveManualScore(
+    answer: Answer,
+    question: Question,
+    manualScores?: ManualScoresInput,
+  ): { pointsEarned: number; feedback?: string } | null {
+    const submitted = manualScores?.[question.id];
+    if (submitted) {
+      // DTO đã validate, nhưng service còn được gọi từ ngoài HTTP: chặn lại
+      // để NaN không lọt vào tổng điểm của attempt.
+      if (typeof submitted.score !== 'number' || !Number.isFinite(submitted.score)) {
+        throw new InvalidManualScoreError(question.id);
+      }
+      const pointsEarned = Math.max(
+        0,
+        Math.min(submitted.score, question.points),
+      );
+      return { pointsEarned, feedback: submitted.feedback };
+    }
+
+    // Điểm đã lưu từ lần chấm tay trước — nhận biết qua `gradedAt` đã có
+    // (câu tự luận chưa chấm thì `gradedAt` là undefined).
+    if (answer.gradedAt && answer.pointsEarned != null) {
+      return {
+        pointsEarned: Math.max(0, Math.min(answer.pointsEarned, question.points)),
+        feedback: answer.gradingFeedback ?? undefined,
+      };
+    }
+
+    return null;
   }
 
   /**
