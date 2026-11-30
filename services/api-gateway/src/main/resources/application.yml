@@ -67,7 +67,7 @@ spring.cloud.gateway:
     - id: content-service
       uri: lb://content-service
       predicates:
-        - Path=/api/v1/topics/**,/api/v1/courses/**,/api/v1/categories/**
+        - Path=/api/v1/topics/**,/api/v1/courses/**,/api/v1/categories/**,/api/v1/files/**
 
     # Exam Service (controllers @Controller('exams') / @Controller('attempts'),
     # nên chỉ cắt đoạn /api)

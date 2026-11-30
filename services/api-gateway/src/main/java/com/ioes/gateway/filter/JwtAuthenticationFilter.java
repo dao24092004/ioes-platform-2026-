@@ -32,6 +32,10 @@ public class JwtAuthenticationFilter implements WebFilter {
             "/api/auth/refresh",
             "/api/auth/oauth2/",
             "/api/auth/verify-email",
+            // Đăng nhập bằng passkey: người dùng chưa có token lúc bắt đầu
+            // ceremony, nên `/login/options` và `/login` phải public.
+            // `/register/*` và `/credentials/*` vẫn cần token.
+            "/api/auth/webauthn/login",
             "/api/public/"
     );
 
