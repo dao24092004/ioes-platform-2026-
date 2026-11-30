@@ -2,6 +2,8 @@
 
 Dành cho người được nhờ chạy một máy trong hệ thống. Mỗi máy chỉ cần **một lệnh**, script tự lo phần còn lại.
 
+**Địa chỉ IP hiện tại của các máy và trạng thái từng máy:** xem [THONG-TIN-MAY.md](THONG-TIN-MAY.md).
+
 ## 1. Ba máy và việc của từng máy
 
 | Máy | Vai trò | Chạy gì | Lệnh |

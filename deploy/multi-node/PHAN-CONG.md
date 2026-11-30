@@ -1,6 +1,6 @@
 # Phân công chạy IOES trên nhiều máy
 
-> **Đang dùng bản 3 máy (AI / Dữ liệu / Lõi)?** Làm theo [HUONG-DAN-CAI-DAT.md](HUONG-DAN-CAI-DAT.md): mỗi máy một lệnh `scripts/machines/machine-N-*.sh`.
+> **Đang dùng bản 3 máy (AI / Dữ liệu / Lõi)?** Làm theo [HUONG-DAN-CAI-DAT.md](HUONG-DAN-CAI-DAT.md): mỗi máy một lệnh `scripts/machines/machine-N-*.sh`. IP và trạng thái các máy: [THONG-TIN-MAY.md](THONG-TIN-MAY.md).
 
 > Cách nối các máy khác mạng (Tailscale), kiểm tra và xử lý sự cố: [KET-NOI-MANG.md](KET-NOI-MANG.md).
 >
