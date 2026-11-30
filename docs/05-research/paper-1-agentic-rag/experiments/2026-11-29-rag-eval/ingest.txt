@@ -1,0 +1,1 @@
+INGEST_RESULT {'documents': 96, 'chunks': 2292, 'collection': 'course_embeddings', 'total_rows': 2292} seconds 185.0
