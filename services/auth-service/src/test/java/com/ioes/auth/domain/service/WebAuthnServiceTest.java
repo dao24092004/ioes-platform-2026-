@@ -396,6 +396,68 @@ class WebAuthnServiceTest {
         }
 
         @Test
+        @DisplayName("counter về 0 trên khoá phần cứng (đã lưu > 0) bị từ chối")
+        void rejectsZeroSignCountWhenStoredCountIsPositive() {
+            WebAuthnCredential stored = credential(42, false);
+            stubChallengeStoreFor("authentication", userId);
+            when(cryptoPort.extractChallenge(any())).thenReturn(challenge);
+            when(credentialRepositoryPort.findByCredentialId(credentialId)).thenReturn(Optional.of(stored));
+            when(userRepositoryPort.findById(userId)).thenReturn(Optional.of(user));
+            when(cryptoPort.verifyAuthentication(any(), any(), any(), any(), any(), any(), any(),
+                    any(), any(), any()))
+                    .thenReturn(new WebAuthnCryptoPort.VerifiedAuthentication(0L, false));
+
+            assertThatThrownBy(() -> service.completeAuthentication(
+                    new WebAuthnUseCase.AuthenticationCommand(
+                            credentialId, null, new byte[]{1}, new byte[]{2}, new byte[]{3}),
+                    "127.0.0.1"))
+                    .isInstanceOf(ApiException.class);
+            assertThat(stored.getSignCount()).isEqualTo(42);
+            verify(credentialRepositoryPort, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("assertion tự khai BS=1 không tắt được kiểm tra counter của khoá phần cứng")
+        void rejectsBackedUpFlagFromAssertionOnHardwareKey() {
+            WebAuthnCredential stored = credential(42, false);
+            stubChallengeStoreFor("authentication", userId);
+            when(cryptoPort.extractChallenge(any())).thenReturn(challenge);
+            when(credentialRepositoryPort.findByCredentialId(credentialId)).thenReturn(Optional.of(stored));
+            when(userRepositoryPort.findById(userId)).thenReturn(Optional.of(user));
+            when(cryptoPort.verifyAuthentication(any(), any(), any(), any(), any(), any(), any(),
+                    any(), any(), any()))
+                    .thenReturn(new WebAuthnCryptoPort.VerifiedAuthentication(0L, true));
+
+            assertThatThrownBy(() -> service.completeAuthentication(
+                    new WebAuthnUseCase.AuthenticationCommand(
+                            credentialId, null, new byte[]{1}, new byte[]{2}, new byte[]{3}),
+                    "127.0.0.1"))
+                    .isInstanceOf(ApiException.class);
+            assertThat(stored.isBackedUp()).isFalse();
+        }
+
+        @Test
+        @DisplayName("đăng nhập hợp lệ không đổi backedUp và không hạ counter")
+        void keepsBackedUpAndNeverLowersCounter() {
+            WebAuthnCredential stored = credential(5, false);
+            stubChallengeStoreFor("authentication", userId);
+            when(cryptoPort.extractChallenge(any())).thenReturn(challenge);
+            when(credentialRepositoryPort.findByCredentialId(credentialId)).thenReturn(Optional.of(stored));
+            when(userRepositoryPort.findById(userId)).thenReturn(Optional.of(user));
+            when(cryptoPort.verifyAuthentication(any(), any(), any(), any(), any(), any(), any(),
+                    any(), any(), any()))
+                    .thenReturn(new WebAuthnCryptoPort.VerifiedAuthentication(6L, true));
+
+            service.completeAuthentication(
+                    new WebAuthnUseCase.AuthenticationCommand(
+                            credentialId, null, new byte[]{1}, new byte[]{2}, new byte[]{3}),
+                    "127.0.0.1");
+
+            assertThat(stored.getSignCount()).isEqualTo(6);
+            assertThat(stored.isBackedUp()).isFalse();
+        }
+
+        @Test
         @DisplayName("passkey đồng bộ (backedUp) thì bỏ qua kiểm tra sign counter")
         void acceptsZeroSignCountWhenBackedUp() {
             stubChallengeStoreFor("authentication", userId);

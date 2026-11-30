@@ -222,18 +222,23 @@ public class WebAuthnService implements WebAuthnUseCase {
             throw ApiException.unauthorized(INVALID_PASSKEY_MESSAGE);
         }
 
-        // Sign counter lùi là dấu hiệu credential bị clone. Passkey đồng bộ qua
-        // cloud luôn trả counter = 0 nên bỏ qua kiểm tra cho trường hợp đó.
-        if (!credential.isBackedUp() && !verified.backedUp()
-                && verified.signCount() > 0 && credential.getSignCount() > 0
-                && verified.signCount() <= credential.getSignCount()) {
-            log.warn("Sign count went backwards for credential of user {} — possible cloned authenticator",
-                    credential.getUserId());
+        // Sign counter không tăng là dấu hiệu credential bị clone (WebAuthn L2
+        // §6.1.1). Chỉ passkey đã được ghi nhận là đồng bộ (backedUp) LÚC ĐĂNG KÝ
+        // mới được bỏ qua — vì passkey đồng bộ luôn trả counter = 0. Cờ BS/counter
+        // trong assertion do chính authenticator khai nên không được dùng để tắt
+        // kiểm tra: một bản clone chỉ cần gửi counter 0 hoặc BS=1 là qua.
+        long storedCount = credential.getSignCount();
+        long receivedCount = verified.signCount();
+        boolean counterTracked = !credential.isBackedUp();
+        if (counterTracked && (storedCount > 0 || receivedCount > 0) && receivedCount <= storedCount) {
+            log.warn("Sign count did not increase ({} -> {}) for credential of user {} — possible cloned authenticator",
+                    storedCount, receivedCount, credential.getUserId());
             throw ApiException.unauthorized(INVALID_PASSKEY_MESSAGE);
         }
 
-        credential.setSignCount(verified.signCount());
-        credential.setBackedUp(verified.backedUp());
+        // Không bao giờ hạ counter đã lưu, và không để assertion đổi trạng thái
+        // backedUp (nếu không, một lần đăng nhập bằng clone sẽ tắt kiểm tra vĩnh viễn).
+        credential.setSignCount(Math.max(storedCount, receivedCount));
         credential.setLastUsedAt(Instant.now());
         credential.setUpdatedAt(Instant.now());
         credentialRepositoryPort.save(credential);

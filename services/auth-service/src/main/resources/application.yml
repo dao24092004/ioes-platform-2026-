@@ -91,6 +91,11 @@ verification:
   reset-token-expiration: 3600000    # 1 hour
 
 # WebAuthn / Passkey Configuration
+# Số proxy tin cậy trước service (mặc định 1 = API Gateway). ClientIpResolver chỉ
+# tin phần cuối X-Forwarded-For do các proxy này nối thêm — phần đầu client giả được.
+security:
+  trusted-proxy-hops: ${TRUSTED_PROXY_HOPS:1}
+
 # RP ID và origin phải khớp với domain thật của web app — browser sẽ từ chối
 # credential nếu rpId không thuộc domain đang mở. `localhost` được miễn yêu cầu
 # Secure Context nên dùng được cho môi trường dev.
@@ -98,7 +103,9 @@ webauthn:
   rp:
     id: ${WEBAUTHN_RP_ID:localhost}
     name: ${WEBAUTHN_RP_NAME:IOES}
-  origins: ${WEBAUTHN_ORIGINS:http://localhost:8080}
+  # Origin là trang web app (trình duyệt ghi origin của trang vào clientDataJSON),
+  # KHÔNG phải gateway: Vite dev chạy ở :3000, `vite preview` ở :4173.
+  origins: ${WEBAUTHN_ORIGINS:http://localhost:3000,http://localhost:4173}
   # Challenge chỉ sống trong 5 phút — đủ cho người dùng bấm xác nhận trên thiết bị.
   challenge-ttl-seconds: ${WEBAUTHN_CHALLENGE_TTL:300}
   timeout-ms: ${WEBAUTHN_TIMEOUT_MS:60000}

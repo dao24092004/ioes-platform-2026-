@@ -25,7 +25,7 @@ public class WebAuthnPropertiesAdapter implements WebAuthnConfigPort {
     public WebAuthnPropertiesAdapter(
             @Value("${webauthn.rp.id:localhost}") String rpId,
             @Value("${webauthn.rp.name:IOES}") String rpName,
-            @Value("${webauthn.origins:http://localhost:8080}") String origins,
+            @Value("${webauthn.origins:http://localhost:3000,http://localhost:4173}") String origins,
             @Value("${webauthn.challenge-ttl-seconds:300}") long challengeTtlSeconds,
             @Value("${webauthn.timeout-ms:60000}") long timeoutMillis) {
         this.rpId = rpId;
