@@ -21,6 +21,7 @@ const Sidebar: React.FC = () => {
     { path: '/student/discussions', label: t('student.nav.discussions'), icon: 'chat' },
     { path: '/student/messages', label: t('student.nav.messages'), icon: 'message' },
     { path: '/student/practice', label: t('student.nav.practiceQuiz'), icon: 'bolt' },
+    { path: '/knowledge-graph', label: t('sidebar.knowledgeGraph'), icon: 'graph' },
     { path: '/student/recommendations', label: t('student.nav.recommendations'), icon: 'sparkles' },
     { path: '/student/search', label: t('student.nav.search'), icon: 'search' },
     { path: '/student/certificates', label: t('student.nav.certificates'), icon: 'certificate' },
@@ -36,6 +37,7 @@ const Sidebar: React.FC = () => {
     { path: '/instructor/exams', label: t('sidebar.myExams'), icon: 'exam' },
     { path: '/instructor/grading', label: t('sidebar.grading'), icon: 'check' },
     { path: '/instructor/analytics', label: t('sidebar.analytics'), icon: 'chart' },
+    { path: '/knowledge-graph', label: t('sidebar.knowledgeGraph'), icon: 'graph' },
   ];
 
   const adminLinks = [
@@ -45,6 +47,7 @@ const Sidebar: React.FC = () => {
     { path: '/admin/courses/approval', label: t('sidebar.approval'), icon: 'check' },
     { path: '/admin/analytics', label: t('sidebar.analytics'), icon: 'chart' },
     { path: '/admin/settings', label: t('sidebar.settings'), icon: 'settings' },
+    { path: '/knowledge-graph', label: t('sidebar.knowledgeGraph'), icon: 'graph' },
   ];
 
   const getLinks = () => {
@@ -75,6 +78,15 @@ const Sidebar: React.FC = () => {
             <circle cx="6" cy="6" r="2" />
             <circle cx="18" cy="18" r="2" />
             <path d="M6 8v4a4 4 0 004 4h4a4 4 0 014 4" />
+          </svg>
+        );
+      case 'graph':
+        return (
+          <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="5" r="2.5" />
+            <circle cx="5" cy="18" r="2.5" />
+            <circle cx="19" cy="18" r="2.5" />
+            <path d="M10.5 7.2L6.8 15.7M13.5 7.2l3.7 8.5M7.5 18h9" />
           </svg>
         );
       case 'trophy':

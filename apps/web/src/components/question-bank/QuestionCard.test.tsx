@@ -1,5 +1,4 @@
-import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { QuestionCard } from './QuestionCard';
 import type { Question } from '@/types/question-bank';
@@ -38,7 +37,7 @@ describe('QuestionCard', () => {
 
   it('should display difficulty badge', () => {
     render(<QuestionCard question={mockQuestion} />);
-    expect(screen.getByText('MEDIUM')).toBeInTheDocument();
+    expect(screen.getByText('Medium')).toBeInTheDocument();
   });
 
   it('should display question type', () => {

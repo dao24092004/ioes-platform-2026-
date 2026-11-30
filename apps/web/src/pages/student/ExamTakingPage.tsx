@@ -147,6 +147,20 @@ const ExamTakingPage: React.FC = () => {
   };
 
   const loadError = examQuery.error ?? startQuery.error ?? detailQuery.error;
+
+  // Lượt đã hết hạn và backend vừa auto-submit hộ ⇒ chuyển thẳng sang màn
+  // kết quả, không cho làm tiếp (và không gọi start lần nữa).
+  //
+  // Hook phải đặt TRƯỚC mọi early return để không vi phạm rules-of-hooks.
+  const startExpired = Boolean(startQuery.data?.expired);
+  useEffect(() => {
+    if (!startExpired) return;
+    queryClient.invalidateQueries({ queryKey: ['student', 'attempts'] });
+    queryClient.invalidateQueries({ queryKey: ['student', 'exams', 'list'] });
+    queryClient.removeQueries({ queryKey: ['student', 'exam-start', examId] });
+    navigate(`/student/exams/${examId}/result`, { replace: true });
+  }, [startExpired, examId, navigate, queryClient]);
+
   if (loadError) {
     return (
       <FullScreenMessage>
@@ -155,6 +169,15 @@ const ExamTakingPage: React.FC = () => {
         <Link to="/student/exams" className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
           {t('examApi.examTaking.backToExams')}
         </Link>
+      </FullScreenMessage>
+    );
+  }
+
+  if (startExpired) {
+    return (
+      <FullScreenMessage>
+        <div className="inline-block w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-sm text-slate-500">{t('examApi.examTaking.loading')}</p>
       </FullScreenMessage>
     );
   }

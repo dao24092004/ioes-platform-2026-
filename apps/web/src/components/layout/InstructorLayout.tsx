@@ -64,6 +64,7 @@ const InstructorLayout: React.FC<InstructorLayoutProps> = ({ title, subtitle, ch
         { path: '/instructor/analytics', label: t('instructor.nav.stats'), icon: <ChartIcon /> },
         { path: '/instructor/reports', label: t('instructor.nav.reports'), icon: <ReportIcon /> },
         { path: '/instructor/grading', label: t('instructor.nav.grading'), icon: <GradingIcon />, badge: '12' },
+        { path: '/knowledge-graph', label: t('sidebar.knowledgeGraph'), icon: <GraphIcon /> },
       ],
     },
     {
@@ -336,6 +337,15 @@ const ReportIcon = () => (
 const GradingIcon = () => (
   <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
     <path d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+  </svg>
+);
+
+const GraphIcon = () => (
+  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <circle cx="12" cy="5" r="2.5" />
+    <circle cx="5" cy="18" r="2.5" />
+    <circle cx="19" cy="18" r="2.5" />
+    <path d="M10.5 7.2L6.8 15.7M13.5 7.2l3.7 8.5M7.5 18h9" />
   </svg>
 );
 

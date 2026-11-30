@@ -14,7 +14,12 @@ import type {
  * Connects to exam-suite service via API Gateway
  */
 
-const BASE = '/api/v1/question-bank';
+/**
+ * Gateway route cho question bank là `Path=/api/question-bank/**` với
+ * `StripPrefix=1` → exam-suite nhận `/question-bank/**`.
+ * Dùng `/api/v1/question-bank` sẽ 404 vì gateway không route prefix đó.
+ */
+const BASE = '/api/question-bank';
 
 /**
  * Search questions với filters

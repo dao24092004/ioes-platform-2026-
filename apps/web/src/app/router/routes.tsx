@@ -58,7 +58,17 @@ const StudentStreakPage = lazy(() => import('@/pages/student/StreakPage'));
 const StudentBecomeInstructorPage = lazy(() => import('@/pages/student/BecomeInstructorPage'));
 const StudentOCRPage = lazy(() => import('@/pages/student/OCRPage'));
 const StudentSpeechToTextPage = lazy(() => import('@/pages/student/SpeechToTextPage'));
-const PracticePage = lazy(() => import('@/pages/student/PracticePage'));
+// PracticePage / QuestionBankPage chỉ có named export, lazy() cần { default }.
+const PracticePage = lazy(() =>
+  import('@/pages/student/PracticePage').then((m) => ({ default: m.PracticePage }))
+);
+/**
+ * Màn hình dùng chung cho student / instructor / admin.
+ * Xem `apps/web/src/pages/student/KnowledgeGraphExplorerPage.tsx`.
+ */
+const KnowledgeGraphExplorerPage = lazy(
+  () => import('@/pages/student/KnowledgeGraphExplorerPage')
+);
 
 // Instructor Pages
 const InstructorDashboardPage = lazy(() => import('@/pages/instructor/DashboardPage'));
@@ -78,7 +88,9 @@ const SettingsPage = lazy(() => import('@/pages/instructor/SettingsPage'));
 const InstructorDiscussionsPage = lazy(() => import('@/pages/instructor/DiscussionsPage'));
 const InstructorMessagesPage = lazy(() => import('@/pages/instructor/MessagesPage'));
 const InstructorCopyrightPage = lazy(() => import('@/pages/instructor/CopyrightPage'));
-const QuestionBankPage = lazy(() => import('@/pages/instructor/QuestionBankPage'));
+const QuestionBankPage = lazy(() =>
+  import('@/pages/instructor/QuestionBankPage').then((m) => ({ default: m.QuestionBankPage }))
+);
 
 // Admin Pages
 const AdminDashboardPage = lazy(() => import('@/pages/admin/AdminDashboardPage'));
@@ -376,6 +388,19 @@ const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['student']}>
               <PracticePage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Knowledge Graph Explorer — dùng chung student / instructor / admin.
+            Backend đã mở sẵn cả 3 role cho các endpoint read của question-bank
+            (`@Roles('STUDENT','INSTRUCTOR','ADMIN')`), nên 1 route là đủ.
+            Khác biệt giữa các vai trò chỉ nằm ở chỗ hiển thị (nút sửa/xoá). */}
+        <Route
+          path="/knowledge-graph"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'instructor', 'admin', 'super_admin']}>
+              <KnowledgeGraphExplorerPage />
             </ProtectedRoute>
           }
         />

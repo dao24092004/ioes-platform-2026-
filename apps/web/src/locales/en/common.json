@@ -1017,6 +1017,7 @@
     "users": "Users",
     "courses": "Courses",
     "approval": "Course Approval",
+    "knowledgeGraph": "Knowledge Graph",
     "role": {
       "instructor": "Instructor",
       "student": "Student",

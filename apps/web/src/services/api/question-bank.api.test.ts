@@ -1,4 +1,3 @@
-import { render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { questionBankApi } from './question-bank.api';
 import type { SearchParams, CreateQuestionDto } from '@/types/question-bank';
@@ -11,7 +10,7 @@ vi.mock('@/config/api.config', () => ({
     patch: vi.fn(),
     delete: vi.fn(),
   },
-  unwrap: vi.fn((promise) => promise.then((res) => res.data.data)),
+  unwrap: vi.fn((promise) => promise.then((res: { data: { data: unknown } }) => res.data.data)),
   ApiEnvelope: {},
 }));
 
@@ -47,7 +46,7 @@ describe('questionBankApi', () => {
       const result = await questionBankApi.searchQuestions(params);
 
       expect(apiClient.get).toHaveBeenCalledWith(
-        '/api/v1/question-bank/questions/search',
+        '/api/question-bank/questions/search',
         { params }
       );
       expect(result.questions).toHaveLength(1);
@@ -84,7 +83,7 @@ describe('questionBankApi', () => {
 
       const result = await questionBankApi.createQuestion(data);
 
-      expect(apiClient.post).toHaveBeenCalledWith('/api/v1/question-bank/questions', data);
+      expect(apiClient.post).toHaveBeenCalledWith('/api/question-bank/questions', data);
       expect(result.uid).toBe('q2');
     });
   });

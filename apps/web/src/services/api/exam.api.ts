@@ -97,6 +97,11 @@ export interface Question {
 export interface StartExamResult {
   attempt: ExamAttempt;
   totalQuestions: number;
+  /**
+   * True nếu lượt đã hết hạn và backend vừa auto-submit (nộp hộ).
+   * Client nên chuyển thẳng sang màn kết quả thay vì vào làm bài.
+   */
+  expired?: boolean;
 }
 
 export interface AttemptDetail {

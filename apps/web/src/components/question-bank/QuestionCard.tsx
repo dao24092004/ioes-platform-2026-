@@ -1,5 +1,6 @@
 import React from 'react';
-import type { Question, Difficulty, QuestionType } from '@/types/question-bank';
+import { useTranslation } from 'react-i18next';
+import type { Question, Difficulty } from '@/types/question-bank';
 
 interface QuestionCardProps {
   question: Question;
@@ -17,15 +18,6 @@ const difficultyColors: Record<Difficulty, string> = {
   very_hard: 'bg-red-100 text-red-800',
 };
 
-const typeLabels: Record<QuestionType, string> = {
-  multiple_choice: 'Multiple Choice',
-  multiple_select: 'Multiple Select',
-  true_false: 'True/False',
-  short_answer: 'Short Answer',
-  essay: 'Essay',
-  coding: 'Coding',
-};
-
 export const QuestionCard: React.FC<QuestionCardProps> = ({
   question,
   onClick,
@@ -33,6 +25,8 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
   onEdit,
   onDelete,
 }) => {
+  const { t } = useTranslation();
+
   return (
     <div
       className={`bg-slate-800 border border-slate-700 rounded-lg p-6 hover:border-sky-500 transition-all ${
@@ -49,12 +43,14 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                 difficultyColors[question.difficulty]
               }`}
             >
-              {question.difficulty.replace('_', ' ').toUpperCase()}
+              {t(`questionBank.difficulty.${question.difficulty}`)}
             </span>
             <span className="px-2 py-1 bg-slate-700 text-slate-300 rounded text-xs font-medium">
-              {typeLabels[question.questionType]}
+              {t(`questionBank.questionType.${question.questionType}`)}
             </span>
-            <span className="text-slate-400 text-xs">{question.points} pts</span>
+            <span className="text-slate-400 text-xs">
+              {t('questionBank.card.points', { points: question.points })}
+            </span>
           </div>
           <p className="text-slate-100 font-medium">{question.questionText}</p>
         </div>
@@ -68,7 +64,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
               }}
               className="px-3 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded text-sm transition-colors"
             >
-              Edit
+              {t('questionBank.actions.edit')}
             </button>
             <button
               onClick={(e) => {
@@ -77,7 +73,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
               }}
               className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded text-sm transition-colors"
             >
-              Delete
+              {t('questionBank.actions.delete')}
             </button>
           </div>
         )}
@@ -87,7 +83,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       {question.imageUrl && (
         <img
           src={question.imageUrl}
-          alt="Question"
+          alt={t('questionBank.title')}
           className="w-full h-48 object-cover rounded mb-4"
         />
       )}
@@ -120,7 +116,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
           ))}
           {question.options.length > 2 && (
             <p className="text-slate-400 text-xs">
-              +{question.options.length - 2} more options
+              {t('questionBank.card.moreOptions', { count: question.options.length - 2 })}
             </p>
           )}
         </div>
@@ -128,11 +124,13 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
 
       {/* Footer */}
       <div className="mt-4 pt-4 border-t border-slate-700 flex items-center justify-between text-xs text-slate-400">
-        <span>Created: {new Date(question.createdAt).toLocaleDateString()}</span>
+        <span>
+          {new Date(question.createdAt).toLocaleDateString()}
+        </span>
         {question.publishedAt && (
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 bg-green-500 rounded-full"></span>
-            Published
+            {t('questionBank.card.published')}
           </span>
         )}
       </div>

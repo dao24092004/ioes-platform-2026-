@@ -1000,6 +1000,7 @@
     "users": "Người dùng",
     "courses": "Khóa học",
     "approval": "Phê duyệt khóa học",
+    "knowledgeGraph": "Knowledge Graph",
     "role": {
       "instructor": "Giảng viên",
       "student": "Học viên",

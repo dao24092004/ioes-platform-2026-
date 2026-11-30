@@ -1,3 +1,4 @@
+import type React from 'react';
 import { ButtonHTMLAttributes, forwardRef, ReactNode, ElementType } from 'react';
 
 interface ButtonProps<E extends ElementType = 'button'> {
@@ -70,6 +71,6 @@ const Button = forwardRef(function Button<E extends ElementType = 'button'>(
       </span>
     </Component>
   );
-}) as <E extends ElementType = 'button'>(props: PolymorphicButtonProps<E>) => JSX.Element;
+}) as <E extends ElementType = 'button'>(props: PolymorphicButtonProps<E>) => React.JSX.Element;
 
 export default Button;

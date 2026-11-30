@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   CreateQuestionDto,
   QuestionType,
@@ -16,21 +17,21 @@ interface QuestionFormProps {
   isSubmitting?: boolean;
 }
 
-const questionTypes: { value: QuestionType; label: string }[] = [
-  { value: 'multiple_choice', label: 'Multiple Choice' },
-  { value: 'multiple_select', label: 'Multiple Select' },
-  { value: 'true_false', label: 'True/False' },
-  { value: 'short_answer', label: 'Short Answer' },
-  { value: 'essay', label: 'Essay' },
-  { value: 'coding', label: 'Coding' },
+const questionTypes: QuestionType[] = [
+  'multiple_choice',
+  'multiple_select',
+  'true_false',
+  'short_answer',
+  'essay',
+  'coding',
 ];
 
-const difficulties: { value: Difficulty; label: string }[] = [
-  { value: 'very_easy', label: 'Very Easy' },
-  { value: 'easy', label: 'Easy' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'hard', label: 'Hard' },
-  { value: 'very_hard', label: 'Very Hard' },
+const difficulties: Difficulty[] = [
+  'very_easy',
+  'easy',
+  'medium',
+  'hard',
+  'very_hard',
 ];
 
 export const QuestionForm: React.FC<QuestionFormProps> = ({
@@ -41,6 +42,7 @@ export const QuestionForm: React.FC<QuestionFormProps> = ({
   initialData,
   isSubmitting = false,
 }) => {
+  const { t } = useTranslation();
   const [questionText, setQuestionText] = useState(initialData?.questionText || '');
   const [questionType, setQuestionType] = useState<QuestionType>(
     initialData?.questionType || 'multiple_choice'
@@ -120,62 +122,78 @@ export const QuestionForm: React.FC<QuestionFormProps> = ({
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* Question Text */}
       <div>
-        <label className="block text-sm font-medium text-slate-300 mb-2">
-          Question Text <span className="text-red-400">*</span>
+        <label
+          htmlFor="qb-form-question-text"
+          className="block text-sm font-medium text-slate-300 mb-2"
+        >
+          {t('questionBank.form.questionText')} <span className="text-red-400">*</span>
         </label>
         <textarea
+          id="qb-form-question-text"
           value={questionText}
           onChange={(e) => setQuestionText(e.target.value)}
           required
           rows={4}
           className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500"
-          placeholder="Enter your question..."
+          placeholder={t('questionBank.form.questionTextPlaceholder')}
         />
       </div>
 
       {/* Question Type & Difficulty */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div>
-          <label className="block text-sm font-medium text-slate-300 mb-2">
-            Type <span className="text-red-400">*</span>
+          <label
+            htmlFor="qb-form-question-type"
+            className="block text-sm font-medium text-slate-300 mb-2"
+          >
+            {t('questionBank.form.questionType')} <span className="text-red-400">*</span>
           </label>
           <select
+            id="qb-form-question-type"
             value={questionType}
             onChange={(e) => setQuestionType(e.target.value as QuestionType)}
             required
             className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-sky-500"
           >
             {questionTypes.map((type) => (
-              <option key={type.value} value={type.value}>
-                {type.label}
+              <option key={type} value={type}>
+                {t(`questionBank.questionType.${type}`)}
               </option>
             ))}
           </select>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-300 mb-2">
-            Difficulty <span className="text-red-400">*</span>
+          <label
+            htmlFor="qb-form-difficulty"
+            className="block text-sm font-medium text-slate-300 mb-2"
+          >
+            {t('questionBank.form.difficulty')} <span className="text-red-400">*</span>
           </label>
           <select
+            id="qb-form-difficulty"
             value={difficulty}
             onChange={(e) => setDifficulty(e.target.value as Difficulty)}
             required
             className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-sky-500"
           >
             {difficulties.map((diff) => (
-              <option key={diff.value} value={diff.value}>
-                {diff.label}
+              <option key={diff} value={diff}>
+                {t(`questionBank.difficulty.${diff}`)}
               </option>
             ))}
           </select>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-300 mb-2">
-            Points <span className="text-red-400">*</span>
+          <label
+            htmlFor="qb-form-points"
+            className="block text-sm font-medium text-slate-300 mb-2"
+          >
+            {t('questionBank.form.points')} <span className="text-red-400">*</span>
           </label>
           <input
+            id="qb-form-points"
             type="number"
             value={points}
             onChange={(e) => setPoints(Number(e.target.value))}
@@ -189,16 +207,20 @@ export const QuestionForm: React.FC<QuestionFormProps> = ({
 
       {/* Topic */}
       <div>
-        <label className="block text-sm font-medium text-slate-300 mb-2">
-          Topic <span className="text-red-400">*</span>
+        <label
+          htmlFor="qb-form-topic"
+          className="block text-sm font-medium text-slate-300 mb-2"
+        >
+          {t('questionBank.form.topic')} <span className="text-red-400">*</span>
         </label>
         <select
+          id="qb-form-topic"
           value={topicId}
           onChange={(e) => setTopicId(e.target.value)}
           required
           className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-sky-500"
         >
-          <option value="">Select a topic</option>
+          <option value="">{t('questionBank.form.topicPlaceholder')}</option>
           {topics.map((topic) => (
             <option key={topic.uid} value={topic.uid}>
               {'  '.repeat(topic.level)} {topic.name}
@@ -209,8 +231,17 @@ export const QuestionForm: React.FC<QuestionFormProps> = ({
 
       {/* Skills */}
       <div>
-        <label className="block text-sm font-medium text-slate-300 mb-2">Skills</label>
-        <div className="flex flex-wrap gap-2">
+        <span
+          id="qb-form-skills-label"
+          className="block text-sm font-medium text-slate-300 mb-2"
+        >
+          {t('questionBank.form.skills')}
+        </span>
+        <div
+          id="qb-form-skills"
+          aria-labelledby="qb-form-skills-label"
+          className="flex flex-wrap gap-2"
+        >
           {skills.map((skill) => (
             <button
               key={skill.uid}
@@ -231,10 +262,17 @@ export const QuestionForm: React.FC<QuestionFormProps> = ({
       {/* Options (for MCQ/Multiple Select) */}
       {needsOptions && (
         <div>
-          <label className="block text-sm font-medium text-slate-300 mb-2">
-            Options <span className="text-red-400">*</span>
-          </label>
-          <div className="space-y-3">
+          <span
+            id="qb-form-options-label"
+            className="block text-sm font-medium text-slate-300 mb-2"
+          >
+            {t('questionBank.form.options')} <span className="text-red-400">*</span>
+          </span>
+          <div
+            id="qb-form-options"
+            aria-labelledby="qb-form-options-label"
+            className="space-y-3"
+          >
             {options.map((option, index) => (
               <div key={index} className="flex gap-3 items-start">
                 <input
@@ -251,7 +289,7 @@ export const QuestionForm: React.FC<QuestionFormProps> = ({
                   onChange={(e) =>
                     handleOptionChange(index, 'optionText', e.target.value)
                   }
-                  placeholder={`Option ${index + 1}`}
+                  placeholder={t('questionBank.form.optionText', { number: index + 1 })}
                   required
                   className="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500"
                 />
@@ -272,7 +310,7 @@ export const QuestionForm: React.FC<QuestionFormProps> = ({
             onClick={handleAddOption}
             className="mt-3 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded-lg text-sm transition-colors"
           >
-            + Add Option
+            + {t('questionBank.form.addOption')}
           </button>
         </div>
       )}
@@ -280,30 +318,38 @@ export const QuestionForm: React.FC<QuestionFormProps> = ({
       {/* Answer Text (for short answer/essay) */}
       {needsAnswerText && (
         <div>
-          <label className="block text-sm font-medium text-slate-300 mb-2">
-            Sample Answer
+          <label
+            htmlFor="qb-form-answer-text"
+            className="block text-sm font-medium text-slate-300 mb-2"
+          >
+            {t('questionBank.form.shortAnswer')}
           </label>
           <textarea
+            id="qb-form-answer-text"
             value={answerText}
             onChange={(e) => setAnswerText(e.target.value)}
             rows={3}
             className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500"
-            placeholder="Enter a sample answer for reference..."
+            placeholder={t('questionBank.form.shortAnswerPlaceholder')}
           />
         </div>
       )}
 
       {/* Explanation */}
       <div>
-        <label className="block text-sm font-medium text-slate-300 mb-2">
-          Explanation
+        <label
+          htmlFor="qb-form-explanation"
+          className="block text-sm font-medium text-slate-300 mb-2"
+        >
+          {t('questionBank.form.explanation')}
         </label>
         <textarea
+          id="qb-form-explanation"
           value={explanation}
           onChange={(e) => setExplanation(e.target.value)}
           rows={3}
           className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-lg text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500"
-          placeholder="Explain the correct answer..."
+          placeholder={t('questionBank.form.explanationPlaceholder')}
         />
       </div>
 
@@ -315,14 +361,14 @@ export const QuestionForm: React.FC<QuestionFormProps> = ({
           disabled={isSubmitting}
           className="px-6 py-2 bg-slate-700 hover:bg-slate-600 disabled:bg-slate-800 text-slate-300 rounded-lg transition-colors"
         >
-          Cancel
+          {t('questionBank.form.cancel')}
         </button>
         <button
           type="submit"
           disabled={isSubmitting}
           className="px-6 py-2 bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-lg font-medium transition-colors"
         >
-          {isSubmitting ? 'Saving...' : initialData ? 'Update' : 'Create'}
+          {isSubmitting ? t('questionBank.form.saving') : initialData ? t('questionBank.actions.edit') : t('questionBank.form.create')}
         </button>
       </div>
     </form>
