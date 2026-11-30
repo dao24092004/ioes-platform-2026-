@@ -1,0 +1,69 @@
+# ============================================
+# IOES multi-node: ai-gateway (+ ml-worker chạy native)
+# Máy m6: ai-gateway, ml-worker (native)
+#
+# Chạy qua launcher (nạp .env + .env.node rồi mới gọi docker compose):
+#   bash scripts/node-compose.sh m6 up -d
+#   bash scripts/node-compose.sh m6 logs -f
+#   bash scripts/node-compose.sh m6 down
+# ============================================
+name: ioes-m6
+
+x-node: &node
+  image: node:20-bookworm-slim   # glibc, khớp node_modules đã cài trên máy Linux
+  network_mode: host
+  restart: unless-stopped
+  user: "${HOST_UID}:${HOST_GID}"
+  env_file: [../../../.env]
+
+x-platform-env: &platform-env
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://${DISCOVERY_HOST}:9999/eureka/
+  SPRING_CLOUD_CONFIG_URI: http://${CONFIG_HOST}:8888
+  EUREKA_INSTANCE_IPADDRESS: ${SELF_IP}
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+  EUREKA_SERVER_URL: http://${DISCOVERY_HOST}:9999/eureka
+  HOST_IP: ${SELF_IP}
+  EUREKA_INSTANCE_HOST: ${SELF_IP}
+  EUREKA_HOST_NAME: ${SELF_IP}
+  POSTGRES_HOST: ${POSTGRES_HOST}
+  REDIS_HOST: ${REDIS_HOST}
+  MONGO_HOST: ${MONGO_HOST}
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+  KAFKA_BROKERS: ${KAFKA_BROKERS}
+  MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+  EXAM_STORAGE_ENDPOINT: ${EXAM_STORAGE_ENDPOINT}
+  DGRAPH_URL: ${DGRAPH_URL}
+  API_GATEWAY_URL: ${API_GATEWAY_URL}
+  AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
+  CONTENT_SERVICE_URL: ${CONTENT_SERVICE_URL}
+  EXAM_SERVICE_URL: ${EXAM_SERVICE_URL}
+  ANALYTICS_SERVICE_URL: ${ANALYTICS_SERVICE_URL}
+  NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL}
+  AI_PROCTOR_URL: ${AI_PROCTOR_URL}
+
+services:
+  ai-gateway:
+    <<: *node
+    container_name: ioes-ai-gateway
+    working_dir: /repo/services/ai-suite/api-gateway
+    environment:
+      <<: *platform-env
+      HOME: /tmp
+      NODE_OPTIONS: --max-old-space-size=${NODE_HEAP_MB:-384}
+      EUREKA_HOST: ${DISCOVERY_HOST}
+      EUREKA_PORT: "9999"   # ai-gateway đọc EUREKA_PORT là cổng của Eureka server
+      ML_WORKER_URL: http://127.0.0.1:${ML_WORKER_PORT:-9101}   # ml-worker chạy native cùng máy
+    volumes:
+      - ../../../:/repo:ro
+    command:
+      - bash
+      - -c
+      - |
+        wait() { until (echo > /dev/tcp/$$1/$$2) 2>/dev/null; do echo "cho $$1:$$2"; sleep 3; done; }
+        wait ${DISCOVERY_HOST} 9999
+        exec node dist/services/ai-suite/api-gateway/src/main.js
+    deploy: {resources: {limits: {memory: 768M}}}
+
+# ml-worker KHÔNG nằm trong compose: .venv của nó trỏ tới Python của máy chủ (không dùng lại được
+# trong container) và Dockerfile hiện có chưa khớp cách chạy thật. Chạy native cùng máy:
+#   bash scripts/run-node.sh ml-worker

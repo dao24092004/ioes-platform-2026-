@@ -1,0 +1,81 @@
+# ============================================
+# IOES multi-node: discovery + config-server
+# Máy m1: discovery-service, config-server
+#
+# Chạy qua launcher (nạp .env + .env.node rồi mới gọi docker compose):
+#   bash scripts/node-compose.sh m1 up -d
+#   bash scripts/node-compose.sh m1 logs -f
+#   bash scripts/node-compose.sh m1 down
+# ============================================
+name: ioes-m1
+
+x-java: &java
+  image: eclipse-temurin:17-jre
+  network_mode: host
+  restart: unless-stopped
+  user: "${HOST_UID}:${HOST_GID}"
+  env_file: [../../../.env]
+
+x-platform-env: &platform-env
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://${DISCOVERY_HOST}:9999/eureka/
+  SPRING_CLOUD_CONFIG_URI: http://${CONFIG_HOST}:8888
+  EUREKA_INSTANCE_IPADDRESS: ${SELF_IP}
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+  EUREKA_SERVER_URL: http://${DISCOVERY_HOST}:9999/eureka
+  HOST_IP: ${SELF_IP}
+  EUREKA_INSTANCE_HOST: ${SELF_IP}
+  EUREKA_HOST_NAME: ${SELF_IP}
+  POSTGRES_HOST: ${POSTGRES_HOST}
+  REDIS_HOST: ${REDIS_HOST}
+  MONGO_HOST: ${MONGO_HOST}
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+  KAFKA_BROKERS: ${KAFKA_BROKERS}
+  MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+  EXAM_STORAGE_ENDPOINT: ${EXAM_STORAGE_ENDPOINT}
+  DGRAPH_URL: ${DGRAPH_URL}
+  API_GATEWAY_URL: ${API_GATEWAY_URL}
+  AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
+  CONTENT_SERVICE_URL: ${CONTENT_SERVICE_URL}
+  EXAM_SERVICE_URL: ${EXAM_SERVICE_URL}
+  ANALYTICS_SERVICE_URL: ${ANALYTICS_SERVICE_URL}
+  NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL}
+  AI_PROCTOR_URL: ${AI_PROCTOR_URL}
+
+services:
+  discovery-service:
+    <<: *java
+    container_name: ioes-discovery-service
+    environment:
+      <<: *platform-env
+      SERVER_PORT: "9999"
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--Xms128m -Xmx512m}
+    volumes:
+      - ../../../services/discovery-service/target:/app:ro
+    command:
+      - bash
+      - -c
+      - |
+        wait() { until (echo > /dev/tcp/$$1/$$2) 2>/dev/null; do echo "cho $$1:$$2"; sleep 3; done; }
+
+        exec java -jar "$$(ls /app/*.jar | grep -v sources | head -1)"
+    deploy: {resources: {limits: {memory: 512M}}}
+
+  config-server:  # file:./services/config-server/config-repo tính từ /srv
+    <<: *java
+    container_name: ioes-config-server
+    working_dir: /srv
+    environment:
+      <<: *platform-env
+      SERVER_PORT: "8888"
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--Xms128m -Xmx512m}
+    volumes:
+      - ../../../services/config-server/target:/app:ro
+      - ../../../services/config-server/config-repo:/srv/services/config-server/config-repo:ro
+    command:
+      - bash
+      - -c
+      - |
+        wait() { until (echo > /dev/tcp/$$1/$$2) 2>/dev/null; do echo "cho $$1:$$2"; sleep 3; done; }
+        wait ${DISCOVERY_HOST} 9999
+        exec java -jar "$$(ls /app/*.jar | grep -v sources | head -1)"
+    deploy: {resources: {limits: {memory: 512M}}}

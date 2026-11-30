@@ -1,0 +1,107 @@
+# ============================================
+# IOES multi-node: MÁY AI — hạ tầng cục bộ cho ml-worker và ai-gateway
+# milvus (+ etcd + minio) và postgres (chỉ cho cơ sở dữ liệu ioes_ai: lịch sử chat)
+#
+# Tự chứa, KHÔNG phụ thuộc máy khác nên bật được trước. Mọi cổng chỉ bind 127.0.0.1
+# (ml-worker và ai-gateway chạy native trên cùng máy). Chạy bằng:
+#   bash scripts/machines/machine-1-ai.sh
+# ============================================
+name: ioes-ai
+
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.5
+    container_name: ioes-ai-etcd
+    restart: unless-stopped
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+      ETCD_SNAPSHOT_COUNT: "50000"
+    volumes:
+      - etcd_data:/etcd
+    command: >
+      etcd -advertise-client-urls=http://127.0.0.1:2379
+      -listen-client-urls http://0.0.0.0:2379
+      --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # minio/minio đã bị xóa khỏi Docker Hub -> rustfs (S3-compatible)
+  minio:
+    image: rustfs/rustfs:latest
+    container_name: ioes-ai-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9011"
+    environment:
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-minio}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio123}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio123}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+    deploy: {resources: {limits: {memory: 512M}}}
+
+  milvus-standalone:
+    image: milvusdb/milvus:v2.4.0
+    container_name: ioes-ai-milvus
+    restart: unless-stopped
+    depends_on:
+      - etcd
+      - minio
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      MINIO_ACCESS_KEY_SECRET: ${MINIO_ROOT_PASSWORD:-minio123}
+      MINIO_ACCESSKEYID: ${MINIO_ROOT_USER:-minio}
+      MINIO_SECRETACCESSKEY: ${MINIO_ROOT_PASSWORD:-minio123}
+      MINIO_BUCKETNAME: a-bucket
+    ports:
+      - "127.0.0.1:19530:19530"
+    volumes:
+      - milvus_data:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 5
+    deploy: {resources: {limits: {memory: 2G}}}
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: ioes-ai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ioes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ioes_dev_password}
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../../../infrastructure/init-scripts:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ioes -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy: {resources: {limits: {memory: 512M}}}
+
+volumes:
+  etcd_data:
+  minio_data:
+  milvus_data:
+  postgres_data:

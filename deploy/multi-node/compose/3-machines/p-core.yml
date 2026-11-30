@@ -1,0 +1,14 @@
+# ============================================
+# IOES 3 máy (AI / DỮ LIỆU / LÕI) — MÁY LÕI: nền tảng + gateway + web + ứng dụng
+# discovery, config-server, api-gateway, auth-service, notification-service, web,
+# content-service, analytics-service, exam-suite, blockchain-suite  (= M1..M5)
+# ai-gateway và ml-worker chạy ở máy AI (M6), không nằm ở đây.
+#   bash scripts/machines/machine-3-core.sh
+# ============================================
+name: ioes-core
+include:
+  - ../m1-discovery-config.yml
+  - ../m2-gateway-auth.yml
+  - ../m3-web-notification.yml
+  - ../m4-content-analytics.yml
+  - ../m5-exam-blockchain.yml

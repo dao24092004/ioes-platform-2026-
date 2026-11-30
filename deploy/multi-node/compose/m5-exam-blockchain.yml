@@ -1,0 +1,90 @@
+# ============================================
+# IOES multi-node: exam-suite + blockchain-suite
+# Máy m5: exam-suite, blockchain-suite
+#
+# Chạy qua launcher (nạp .env + .env.node rồi mới gọi docker compose):
+#   bash scripts/node-compose.sh m5 up -d
+#   bash scripts/node-compose.sh m5 logs -f
+#   bash scripts/node-compose.sh m5 down
+# ============================================
+name: ioes-m5
+
+x-node: &node
+  image: node:20-bookworm-slim   # glibc, khớp node_modules đã cài trên máy Linux
+  network_mode: host
+  restart: unless-stopped
+  user: "${HOST_UID}:${HOST_GID}"
+  env_file: [../../../.env]
+
+x-platform-env: &platform-env
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://${DISCOVERY_HOST}:9999/eureka/
+  SPRING_CLOUD_CONFIG_URI: http://${CONFIG_HOST}:8888
+  EUREKA_INSTANCE_IPADDRESS: ${SELF_IP}
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+  EUREKA_SERVER_URL: http://${DISCOVERY_HOST}:9999/eureka
+  HOST_IP: ${SELF_IP}
+  EUREKA_INSTANCE_HOST: ${SELF_IP}
+  EUREKA_HOST_NAME: ${SELF_IP}
+  POSTGRES_HOST: ${POSTGRES_HOST}
+  REDIS_HOST: ${REDIS_HOST}
+  MONGO_HOST: ${MONGO_HOST}
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+  KAFKA_BROKERS: ${KAFKA_BROKERS}
+  MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+  EXAM_STORAGE_ENDPOINT: ${EXAM_STORAGE_ENDPOINT}
+  DGRAPH_URL: ${DGRAPH_URL}
+  API_GATEWAY_URL: ${API_GATEWAY_URL}
+  AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
+  CONTENT_SERVICE_URL: ${CONTENT_SERVICE_URL}
+  EXAM_SERVICE_URL: ${EXAM_SERVICE_URL}
+  ANALYTICS_SERVICE_URL: ${ANALYTICS_SERVICE_URL}
+  NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL}
+  AI_PROCTOR_URL: ${AI_PROCTOR_URL}
+
+services:
+  exam-suite:
+    <<: *node
+    container_name: ioes-exam-suite
+    working_dir: /repo/services/exam-suite
+    environment:
+      <<: *platform-env
+      HOME: /tmp
+      NODE_OPTIONS: --max-old-space-size=${NODE_HEAP_MB:-384}
+      EUREKA_HEALTH_URL: http://${SELF_IP}:9005/health
+      EUREKA_STATUS_URL: http://${SELF_IP}:9005/health
+      EUREKA_HOME_URL: http://${SELF_IP}:9005
+      # Tạm dừng chấm thi/giám sát trực tuyến bằng AI: dùng bản mock, không gọi ml-worker
+      DEV_MOCK_AI_PROCTOR: "true"
+    volumes:
+      - ../../../:/repo:ro
+    command:
+      - bash
+      - -c
+      - |
+        wait() { until (echo > /dev/tcp/$$1/$$2) 2>/dev/null; do echo "cho $$1:$$2"; sleep 3; done; }
+        wait ${DISCOVERY_HOST} 9999
+        wait ${CONFIG_HOST} 8888
+        wait ${POSTGRES_HOST} ${POSTGRES_PORT:-5433}
+        exec node dist/services/exam-suite/src/main.js
+    deploy: {resources: {limits: {memory: 768M}}}
+
+  blockchain-suite:
+    <<: *node
+    container_name: ioes-blockchain-suite
+    working_dir: /repo/services/blockchain-suite
+    environment:
+      <<: *platform-env
+      HOME: /tmp
+      NODE_OPTIONS: --max-old-space-size=${NODE_HEAP_MB:-384}
+    volumes:
+      - ../../../:/repo:ro
+    command:
+      - bash
+      - -c
+      - |
+        wait() { until (echo > /dev/tcp/$$1/$$2) 2>/dev/null; do echo "cho $$1:$$2"; sleep 3; done; }
+        wait ${DISCOVERY_HOST} 9999
+        wait ${CONFIG_HOST} 8888
+        wait ${POSTGRES_HOST} ${POSTGRES_PORT:-5433}
+        exec node dist/services/blockchain-suite/src/main.js
+    deploy: {resources: {limits: {memory: 768M}}}

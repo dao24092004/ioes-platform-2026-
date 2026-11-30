@@ -1,0 +1,115 @@
+# ============================================
+# IOES multi-node: dgraph + minio
+# Máy m9: dgraph, minio
+#
+# Chạy qua launcher (nạp .env + .env.node rồi mới gọi docker compose):
+#   bash scripts/node-compose.sh m9 up -d
+#   bash scripts/node-compose.sh m9 logs -f
+#   bash scripts/node-compose.sh m9 down
+# ============================================
+name: ioes-m9
+
+services:
+  dgraph-zero:
+    image: dgraph/dgraph:v25.4.0
+    container_name: ioes-dgraph-zero
+    restart: unless-stopped
+    command: dgraph zero --my=dgraph-zero:5080
+    deploy: {resources: {limits: {memory: 256M}}}
+
+  dgraph-alpha:
+    image: dgraph/dgraph:v25.4.0
+    container_name: ioes-dgraph-alpha
+    restart: unless-stopped
+    depends_on:
+      - dgraph-zero
+    ports:
+      - "${SELF_IP}:${DGRAPH_HTTP_PORT:-18080}:8080"   # GraphQL + HTTP
+      - "${SELF_IP}:9080:9080"                        # gRPC
+    volumes:
+      - dgraph_data:/var/lib/dgraph
+    command:
+      - dgraph
+      - alpha
+      - --my=dgraph-alpha:7080
+      - --zero=dgraph-zero:5080
+      - --logtostderr
+      # thêm dải Tailscale 100.64.0.0/10 để service ở máy khác gọi được admin API
+      - --security=whitelist=192.168.0.0/16,172.16.0.0/12,127.0.0.1,10.0.0.0/8,100.64.0.0/10
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy: {resources: {limits: {memory: 1G}}}
+
+  dgraph-schema-init:
+    image: curlimages/curl:latest
+    container_name: ioes-dgraph-schema-init
+    depends_on:
+      dgraph-alpha:
+        condition: service_healthy
+    volumes:
+      - ../../../infrastructure/dgraph-init:/dgraph-init:ro
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        sleep 10
+        if [ -f /dgraph-init/question-bank-schema.graphql ]; then
+          curl -s -X POST --data-binary @/dgraph-init/question-bank-schema.graphql http://dgraph-alpha:8080/admin/schema
+          echo "Schema deployed"
+        else
+          echo "WARNING: khong thay schema file"
+        fi
+    restart: "no"
+
+  # minio/minio và minio/mc đã bị xóa khỏi Docker Hub -> dùng rustfs (S3-compatible) + aws-cli
+  minio:
+    image: rustfs/rustfs:latest
+    container_name: ioes-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9011"
+    environment:
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-minio}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio123}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio123}
+    ports:
+      - "${SELF_IP}:9002:9000"
+      - "${SELF_IP}:9011:9011"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+    deploy: {resources: {limits: {memory: 1G}}}
+
+  minio-init:
+    image: amazon/aws-cli:latest
+    container_name: ioes-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minio123}
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        for b in ioes-media ioes-certificates ioes-proctoring ioes-questions ioes-temp; do
+          aws --endpoint-url http://minio:9000 s3api create-bucket --bucket $$b 2>/dev/null || true
+        done
+        echo "Buckets created"
+    restart: "no"
+
+volumes:
+  dgraph_data:
+  minio_data:

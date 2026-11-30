@@ -375,3 +375,9 @@ drafts/
 # Thư mục tạm do script demo passkey tạo trong apps/web (để resolve được
 # `playwright` từ node_modules của web app).
 apps/web/.passkey-demo-tmp/
+
+# Build local cua ai-gateway (scripts/machines/machine-1-ai.sh)
+dist-local/
+
+# Cau hinh da may (IP Tailscale) do scripts/machines/*.sh tu tao
+.env.node

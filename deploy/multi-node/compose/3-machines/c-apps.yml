@@ -1,0 +1,11 @@
+# ============================================
+# IOES 3 máy — MÁY C: ứng dụng nghiệp vụ + AI
+# content-service, analytics-service, exam-suite, blockchain-suite, ai-gateway  (= M4 + M5 + M6)
+# ml-worker chạy native cùng máy:  bash scripts/run-node.sh ml-worker
+#   bash scripts/node-compose.sh c up -d
+# ============================================
+name: ioes-c
+include:
+  - ../m4-content-analytics.yml
+  - ../m5-exam-blockchain.yml
+  - ../m6-ai.yml

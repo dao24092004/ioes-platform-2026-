@@ -1,0 +1,10 @@
+# ============================================
+# IOES 3 máy — MÁY A: toàn bộ hạ tầng dữ liệu
+# postgres, redis, mongodb, kafka(+zookeeper), dgraph, minio  (= M7 + M8 + M9)
+#   bash scripts/node-compose.sh a up -d
+# ============================================
+name: ioes-a
+include:
+  - ../m7-postgres-redis.yml
+  - ../m8-mongodb-kafka.yml
+  - ../m9-dgraph-minio.yml

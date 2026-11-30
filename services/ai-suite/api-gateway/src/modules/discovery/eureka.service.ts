@@ -27,7 +27,8 @@ export class EurekaService implements OnModuleInit, OnModuleDestroy {
         app: eurekaConfig.serviceName,
         instanceId,
         hostName: eurekaConfig.instanceHost,
-        ipAddr: '127.0.0.1',
+        // Đa máy: phải là IP truy cập được từ node api-gateway, không phải loopback.
+        ipAddr: process.env.HOST_IP ?? '127.0.0.1',
         port: { $: appConfig.port, '@enabled': true },
         vipAddress: eurekaConfig.serviceName,
         statusPageUrl: `http://${eurekaConfig.instanceHost}:${appConfig.port}/health`,

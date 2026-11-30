@@ -1,0 +1,10 @@
+# ============================================
+# IOES 3 máy — MÁY B: nền tảng + gateway + web
+# discovery, config-server, api-gateway, auth-service, notification-service, web  (= M1 + M2 + M3)
+#   bash scripts/node-compose.sh b up -d
+# ============================================
+name: ioes-b
+include:
+  - ../m1-discovery-config.yml
+  - ../m2-gateway-auth.yml
+  - ../m3-web-notification.yml

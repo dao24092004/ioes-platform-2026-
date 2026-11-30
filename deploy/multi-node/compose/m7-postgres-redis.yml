@@ -1,0 +1,54 @@
+# ============================================
+# IOES multi-node: postgres + redis
+# Máy m7: postgres, redis
+#
+# Chạy qua launcher (nạp .env + .env.node rồi mới gọi docker compose):
+#   bash scripts/node-compose.sh m7 up -d
+#   bash scripts/node-compose.sh m7 logs -f
+#   bash scripts/node-compose.sh m7 down
+# ============================================
+name: ioes-m7
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: ioes-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ioes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ioes_dev_password}
+      POSTGRES_DB: postgres
+    ports:
+      - "${SELF_IP}:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../../../infrastructure/init-scripts:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ioes -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy: {resources: {limits: {memory: 1G}}}
+
+  redis:
+    image: redis:7-alpine
+    container_name: ioes-redis
+    restart: unless-stopped
+    command: >
+      redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+      --save 900 1 --save 300 10 --save 60 10000
+    ports:
+      - "${SELF_IP}:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy: {resources: {limits: {memory: 512M}}}
+
+volumes:
+  postgres_data:
+  redis_data:

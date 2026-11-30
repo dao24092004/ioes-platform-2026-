@@ -1,0 +1,83 @@
+# ============================================
+# IOES multi-node: api-gateway + auth-service
+# Máy m2: api-gateway, auth-service
+#
+# Chạy qua launcher (nạp .env + .env.node rồi mới gọi docker compose):
+#   bash scripts/node-compose.sh m2 up -d
+#   bash scripts/node-compose.sh m2 logs -f
+#   bash scripts/node-compose.sh m2 down
+# ============================================
+name: ioes-m2
+
+x-java: &java
+  image: eclipse-temurin:17-jre
+  network_mode: host
+  restart: unless-stopped
+  user: "${HOST_UID}:${HOST_GID}"
+  env_file: [../../../.env]
+
+x-platform-env: &platform-env
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://${DISCOVERY_HOST}:9999/eureka/
+  SPRING_CLOUD_CONFIG_URI: http://${CONFIG_HOST}:8888
+  EUREKA_INSTANCE_IPADDRESS: ${SELF_IP}
+  EUREKA_INSTANCE_PREFERIPADDRESS: "true"
+  EUREKA_SERVER_URL: http://${DISCOVERY_HOST}:9999/eureka
+  HOST_IP: ${SELF_IP}
+  EUREKA_INSTANCE_HOST: ${SELF_IP}
+  EUREKA_HOST_NAME: ${SELF_IP}
+  POSTGRES_HOST: ${POSTGRES_HOST}
+  REDIS_HOST: ${REDIS_HOST}
+  MONGO_HOST: ${MONGO_HOST}
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+  KAFKA_BROKERS: ${KAFKA_BROKERS}
+  MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+  EXAM_STORAGE_ENDPOINT: ${EXAM_STORAGE_ENDPOINT}
+  DGRAPH_URL: ${DGRAPH_URL}
+  API_GATEWAY_URL: ${API_GATEWAY_URL}
+  AUTH_SERVICE_URL: ${AUTH_SERVICE_URL}
+  CONTENT_SERVICE_URL: ${CONTENT_SERVICE_URL}
+  EXAM_SERVICE_URL: ${EXAM_SERVICE_URL}
+  ANALYTICS_SERVICE_URL: ${ANALYTICS_SERVICE_URL}
+  NOTIFICATION_SERVICE_URL: ${NOTIFICATION_SERVICE_URL}
+  AI_PROCTOR_URL: ${AI_PROCTOR_URL}
+
+services:
+  api-gateway:
+    <<: *java
+    container_name: ioes-api-gateway
+    environment:
+      <<: *platform-env
+      SERVER_PORT: "8080"
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--Xms128m -Xmx512m}
+    volumes:
+      - ../../../services/api-gateway/target:/app:ro
+    command:
+      - bash
+      - -c
+      - |
+        wait() { until (echo > /dev/tcp/$$1/$$2) 2>/dev/null; do echo "cho $$1:$$2"; sleep 3; done; }
+        wait ${DISCOVERY_HOST} 9999
+        wait ${CONFIG_HOST} 8888
+        wait ${POSTGRES_HOST} ${POSTGRES_PORT:-5433}
+        exec java -jar "$$(ls /app/*.jar | grep -v sources | head -1)"
+    deploy: {resources: {limits: {memory: 768M}}}
+
+  auth-service:
+    <<: *java
+    container_name: ioes-auth-service
+    environment:
+      <<: *platform-env
+      SERVER_PORT: "9000"
+      JAVA_TOOL_OPTIONS: ${JAVA_OPTS:--Xms128m -Xmx512m}
+    volumes:
+      - ../../../services/auth-service/target:/app:ro
+    command:
+      - bash
+      - -c
+      - |
+        wait() { until (echo > /dev/tcp/$$1/$$2) 2>/dev/null; do echo "cho $$1:$$2"; sleep 3; done; }
+        wait ${DISCOVERY_HOST} 9999
+        wait ${CONFIG_HOST} 8888
+        wait ${POSTGRES_HOST} ${POSTGRES_PORT:-5433}
+        exec java -jar "$$(ls /app/*.jar | grep -v sources | head -1)"
+    deploy: {resources: {limits: {memory: 768M}}}
