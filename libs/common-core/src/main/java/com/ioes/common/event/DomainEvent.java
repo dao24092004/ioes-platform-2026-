@@ -22,4 +22,17 @@ public interface DomainEvent {
      *         consumer's {@code @KafkaListener} topic / handler routing key.
      */
     String eventType();
+
+    /**
+     * Kafka topic để publish event này.
+     * <p>
+     * Mặc định là {@code eventType().toLowerCase()}. Override khi topic
+     * không theo quy ước đó — ví dụ nhóm topic của content-service dùng
+     * prefix {@code content.} ({@code content.topic.created}).
+     *
+     * @return tên topic Kafka đầy đủ
+     */
+    default String topic() {
+        return eventType().toLowerCase();
+    }
 }

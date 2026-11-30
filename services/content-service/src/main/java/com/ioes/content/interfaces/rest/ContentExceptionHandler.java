@@ -12,6 +12,7 @@ import com.ioes.content.domain.exception.TopicNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -57,6 +58,17 @@ public class ContentExceptionHandler {
 
     @ExceptionHandler({InvalidCourseStateException.class, DuplicateSlugException.class, TopicHasQuestionsException.class})
     public ResponseEntity<Map<String, Object>> handleConflict(RuntimeException ex) {
+        return respond(HttpStatus.CONFLICT, "CONFLICT", ex);
+    }
+
+    /**
+     * Vi phạm ràng buộc unique ở tầng DB (ví dụ {@code topics_slug_key}) là
+     * xung đột dữ liệu, không phải lỗi hệ thống — phải trả 409 chứ không
+     * phải 500. Use case đã check trước ở phần lớn trường hợp; handler này là
+     * lưới an toàn cho race condition giữa hai request đồng thời.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
         return respond(HttpStatus.CONFLICT, "CONFLICT", ex);
     }
 

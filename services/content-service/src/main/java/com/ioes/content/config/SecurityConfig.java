@@ -71,6 +71,24 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/categories/**")
                             .hasAnyAuthority("admin", "super_admin")
 
+                        // Chủ đề (knowledge topic): đọc công khai, ghi thì chỉ quản trị.
+                        //
+                        // Vì sao đọc phải công khai: `ContentServiceClient` của
+                        // exam-suite gọi `GET /api/v1/topics/{id}` để validate
+                        // `topicId` khi tạo câu hỏi (ADR-012 §3.3 Option A) và để
+                        // resolve tên topic trong Dgraph sync. Không có
+                        // service-to-service credential ⇒ trước đây request đó
+                        // trả 403 ⇒ mọi lần tạo câu hỏi fail với
+                        // "Topic ... not found or inactive" dù topic tồn tại thật.
+                        //
+                        // Nội dung topic là danh mục kiến thức công khai (tên,
+                        // slug, mô tả, cây cha–con) — cùng loại dữ liệu với
+                        // `categories` đã được permitAll. Không có dữ liệu cá
+                        // nhân, điểm số hay bí mật nào trong payload.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/topics/**").permitAll()
+                        .requestMatchers("/api/v1/topics/**")
+                            .hasAnyAuthority("admin", "super_admin")
+
                         // Duyệt khoá học và số liệu tổng: chỉ quản trị.
                         .requestMatchers(HttpMethod.GET, "/api/v1/courses/stats")
                             .hasAnyAuthority("admin", "super_admin")

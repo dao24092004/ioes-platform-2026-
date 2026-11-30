@@ -3,6 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { AppModule } from './app.module';
 import { appConfig, kafkaConfig } from './config/app.config';
+import { configureJwtGuard } from './config/jwt-guard';
 import {
   GlobalExceptionFilter,
   HttpExceptionFilter,
@@ -11,6 +12,11 @@ import {
 
 async function bootstrap() {
   const logger = createLogger('BlockchainSuite');
+
+  // Configure JWT Guard — phải gọi trước khi app dùng @UseGuards(JwtAuthGuard).
+  // Nếu bỏ qua, JwtAuthGuard.getConfig() ném "not configured" và mọi endpoint
+  // bảo vệ (POST /certificates) trả 500.
+  configureJwtGuard();
 
   const app = await NestFactory.create(AppModule);
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));

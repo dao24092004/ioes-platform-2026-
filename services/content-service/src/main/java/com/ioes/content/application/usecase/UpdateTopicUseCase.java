@@ -5,6 +5,7 @@ import com.ioes.content.application.dto.TopicResponse;
 import com.ioes.content.application.dto.UpdateTopicCommand;
 import com.ioes.content.application.port.TopicRepository;
 import com.ioes.content.domain.event.TopicUpdatedEvent;
+import com.ioes.content.domain.exception.DuplicateSlugException;
 import com.ioes.content.domain.exception.InvalidTopicHierarchyException;
 import com.ioes.content.domain.exception.TopicNotFoundException;
 import com.ioes.content.domain.model.Topic;
@@ -35,8 +36,17 @@ public class UpdateTopicUseCase {
                 .orElseThrow(() -> new TopicNotFoundException(topicId.toString()));
 
         if (command.getName() != null && !command.getName().isBlank()) {
+            // Slug là duy nhất trong DB (topics_slug_key). Nếu để DB raise
+            // constraint, client nhận 500 thay vì 409 — kiểm tra trước ở tầng
+            // use case để trả lỗi nghiệp vụ đúng.
+            String newSlug = generateSlug(command.getName());
+            topicRepository.findBySlug(newSlug)
+                    .filter(existing -> !existing.getId().equals(topicId))
+                    .ifPresent(existing -> {
+                        throw new DuplicateSlugException(newSlug);
+                    });
             topic.setName(command.getName());
-            topic.setSlug(generateSlug(command.getName()));
+            topic.setSlug(newSlug);
         }
 
         if (command.getDescription() != null) {

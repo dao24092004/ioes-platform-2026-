@@ -8,6 +8,7 @@ import com.ioes.content.application.port.TopicRepository;
 import com.ioes.content.domain.event.TopicCreatedEvent;
 import com.ioes.content.domain.event.TopicDeletedEvent;
 import com.ioes.content.domain.event.TopicUpdatedEvent;
+import com.ioes.content.domain.exception.DuplicateSlugException;
 import com.ioes.content.domain.exception.InvalidTopicHierarchyException;
 import com.ioes.content.domain.exception.TopicHasQuestionsException;
 import com.ioes.content.domain.exception.TopicNotFoundException;
@@ -174,6 +175,105 @@ class TopicUseCasesTest {
         // When & Then
         assertThatThrownBy(() -> updateTopicUseCase.execute(topicId, command))
                 .isInstanceOf(TopicNotFoundException.class);
+    }
+
+    /**
+     * Slug của topic là duy nhất trong DB ({@code topics_slug_key}). Nếu use case
+     * không kiểm tra, DB raise constraint và client nhận 500 thay vì 409.
+     */
+    @Test
+    void should_throwDuplicateSlugException_when_newSlugBelongsToAnotherTopic() {
+        // Given
+        UUID topicId = UUID.randomUUID();
+        UUID otherTopicId = UUID.randomUUID();
+
+        Topic existingTopic = Topic.builder()
+                .id(topicId)
+                .name("Old Name")
+                .slug("old-name")
+                .level(0)
+                .isActive(true)
+                .build();
+
+        Topic otherTopic = Topic.builder()
+                .id(otherTopicId)
+                .name("Java")
+                .slug("java")
+                .level(0)
+                .isActive(true)
+                .build();
+
+        UpdateTopicCommand command = UpdateTopicCommand.builder().name("Java").build();
+
+        when(topicRepository.findById(topicId)).thenReturn(Optional.of(existingTopic));
+        when(topicRepository.findBySlug("java")).thenReturn(Optional.of(otherTopic));
+
+        // When & Then
+        assertThatThrownBy(() -> updateTopicUseCase.execute(topicId, command))
+                .isInstanceOf(DuplicateSlugException.class)
+                .hasMessageContaining("java");
+
+        verify(topicRepository, never()).save(any(Topic.class));
+        verify(eventPublisher, never()).publish(any(), anyString());
+    }
+
+    /** Đổi tên sang trùng slug của chính nó thì vẫn phải update được. */
+    @Test
+    void should_updateTopic_when_newSlugBelongsToSameTopic() {
+        // Given
+        UUID topicId = UUID.randomUUID();
+
+        Topic existingTopic = Topic.builder()
+                .id(topicId)
+                .name("Java Fundamentals")
+                .slug("java-fundamentals")
+                .level(0)
+                .isActive(true)
+                .build();
+
+        UpdateTopicCommand command = UpdateTopicCommand.builder()
+                .name("Java Fundamentals Advanced")
+                .build();
+
+        when(topicRepository.findById(topicId)).thenReturn(Optional.of(existingTopic));
+        when(topicRepository.findBySlug("java-fundamentals-advanced")).thenReturn(Optional.empty());
+        when(topicRepository.save(any(Topic.class))).thenReturn(existingTopic);
+
+        // When
+        TopicResponse response = updateTopicUseCase.execute(topicId, command);
+
+        // Then
+        assertThat(response.getSlug()).isEqualTo("java-fundamentals-advanced");
+        verify(eventPublisher).publish(any(TopicUpdatedEvent.class), anyString());
+    }
+
+    /** Không đổi tên thì không được đụng tới slug. */
+    @Test
+    void should_keepSlug_when_nameNotProvided() {
+        // Given
+        UUID topicId = UUID.randomUUID();
+
+        Topic existingTopic = Topic.builder()
+                .id(topicId)
+                .name("Java Fundamentals")
+                .slug("java-fundamentals")
+                .level(0)
+                .isActive(true)
+                .build();
+
+        UpdateTopicCommand command = UpdateTopicCommand.builder()
+                .description("Mô tả mới")
+                .build();
+
+        when(topicRepository.findById(topicId)).thenReturn(Optional.of(existingTopic));
+        when(topicRepository.save(any(Topic.class))).thenReturn(existingTopic);
+
+        // When
+        TopicResponse response = updateTopicUseCase.execute(topicId, command);
+
+        // Then
+        assertThat(response.getSlug()).isEqualTo("java-fundamentals");
+        verify(topicRepository, never()).findBySlug(anyString());
     }
 
     @Test

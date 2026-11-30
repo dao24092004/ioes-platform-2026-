@@ -23,6 +23,11 @@ public final class KafkaTopics {
     public static final String COURSE_ENROLLED = "content.course.enrolled";
     public static final String COURSE_UNENROLLED = "content.course.unenrolled";
 
+    // Topic (knowledge graph cho question bank — ADR-012)
+    public static final String TOPIC_CREATED = "content.topic.created";
+    public static final String TOPIC_UPDATED = "content.topic.updated";
+    public static final String TOPIC_DELETED = "content.topic.deleted";
+
     // Exam
     public static final String EXAM_STARTED = "exam.session.started";
     public static final String EXAM_SUBMITTED = "exam.submission.submitted";

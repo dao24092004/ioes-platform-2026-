@@ -38,7 +38,7 @@ public class KafkaEventPublisher implements EventPublisher {
                 .payload(event)
                 .build();
 
-        String topic = event.eventType().toLowerCase();
+        String topic = event.topic();
         return publishEnvelope(topic, envelope);
     }
 

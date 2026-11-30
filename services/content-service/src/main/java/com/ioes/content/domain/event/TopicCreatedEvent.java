@@ -1,5 +1,6 @@
 package com.ioes.content.domain.event;
 
+import com.ioes.common.constant.KafkaTopics;
 import com.ioes.common.event.DomainEvent;
 import com.ioes.content.domain.model.Topic;
 import lombok.Builder;
@@ -23,6 +24,11 @@ public record TopicCreatedEvent(UUID id, String name, String slug, String descri
     @Override
     public String eventType() {
         return "TopicCreated";
+    }
+
+    @Override
+    public String topic() {
+        return KafkaTopics.TOPIC_CREATED;
     }
 
     public static TopicCreatedEvent from(Topic topic) {

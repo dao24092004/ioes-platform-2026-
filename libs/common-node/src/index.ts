@@ -13,6 +13,7 @@ export * from './filters/validation-exception.filter';
 // Guards
 export * from './guards/jwt-auth.guard';
 export * from './guards/roles.guard';
+export * from './guards/role-hierarchy';
 export * from './guards/rate-limit.guard';
 export * from './guards/ownership.guard';
 export * from './guards/tenant.guard';
