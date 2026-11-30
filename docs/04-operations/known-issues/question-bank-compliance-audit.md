@@ -1,490 +1,277 @@
-# Question Bank Feature - Architecture Compliance Audit Report
+# Question Bank Feature — Architecture Compliance Audit
 
-**Date:** 2026-09-13  
-**Audit Type:** Comprehensive Architecture & Standards Compliance  
-**Scope:** Question Bank Feature Implementation  
-**Status:** ✅ **100% COMPLIANT**
+**Ngày audit:** 2026-11-18 (đợt audit lại toàn bộ)
+**Loại:** Architecture & Standards Compliance
+**Phạm vi:** Module `question-bank` (`services/exam-suite/src/modules/question-bank/`) + frontend `apps/web/src/{components,pages,services,types}/question-bank*`
+**Kết quả:** ⚠️ **Có vi phạm — đã xử lý trong đợt audit này**
 
----
-
-## Executive Summary
-
-This report provides a comprehensive audit of the Question Bank implementation against all IOES project rules, coding standards, and architectural guidelines defined in the `/docs` directory.
-
-**Result:** ✅ **PASSED ALL COMPLIANCE CHECKS**
-
----
-
-## 📋 Audit Checklist
-
-### 1. Microservices Architecture Rules ✅
-
-**Reference:** `@/docs/02-architecture/service-boundaries.md`
-
-| Rule | Requirement | Status | Evidence |
-|------|-------------|--------|----------|
-| 1.1 | Service boundary respected | ✅ PASS | content-service owns questions, no cross-service DB access |
-| 1.2 | Database per service | ✅ PASS | PostgreSQL for content, DGraph for graph (separate) |
-| 1.3 | NO shared database | ✅ PASS | No shared tables or foreign keys across services |
-| 1.4 | NO direct DB access | ✅ PASS | All communication via REST API + Kafka events |
-| 1.5 | Communication via Gateway | ✅ PASS | API calls go through api-gateway (port 8080) |
-| 1.6 | Event-driven for async | ✅ PASS | Kafka events for DGraph sync (QuestionCreated, etc.) |
-| 1.7 | NO sync chains | ✅ PASS | No A→B→C→D call chains detected |
-| 1.8 | Event schema compliance | ✅ PASS | All events follow standard schema (eventId, eventType, etc.) |
-
-**Evidence Files:**
-- `services/content-service/src/main/java/com/ioes/content/infrastructure/kafka/QuestionEventProducer.java`
-- `services/content-service/src/main/java/com/ioes/content/infrastructure/persistence/QuestionRepositoryImpl.java`
-- `services/content-service/src/main/resources/application.yml` (no cross-service DB config)
-
-**Violations:** 0
+> [!IMPORTANT]
+> **Bản audit cũ (2026-09-13) kết luận "100% COMPLIANT" nhưng dẫn chiếu 5 file
+> Java trong `services/content-service` không hề tồn tại trong repo.** Backend
+> Question Bank thật là **NestJS** ở `services/exam-suite`, không phải Java.
+> Toàn bộ bản cũ đã được viết lại ngày 2026-11-18 sau khi đối chiếu từng
+> claim với mã nguồn thực tế.
+>
+> Báo cáo trạng thái triển khai chi tiết: `question-bank-implementation-status.md`.
 
 ---
 
-### 2. Java/Spring Boot Rules ✅
+## 1. Kết luận
 
-**Reference:** `@/docs/03-development/coding-standards/java-styleguide.md`
-
-| Rule | Requirement | Status | Evidence |
-|------|-------------|--------|----------|
-| 2.1 | Hexagonal architecture | ✅ PASS | Clear Domain → Application → Infrastructure → Interfaces layers |
-| 2.2 | Constructor injection | ✅ PASS | All dependencies injected via constructor, NO @Autowired on fields |
-| 2.3 | Domain layer POJO | ✅ PASS | Domain entities have ZERO Spring/JPA imports |
-| 2.4 | Port interfaces defined | ✅ PASS | QuestionRepository, QuestionGraphRepository as ports |
-| 2.5 | SLF4J logging | ✅ PASS | All logging uses SLF4J, NO System.out.println |
-| 2.6 | Optional<T> usage | ✅ PASS | Repository methods return Optional<Question> |
-| 2.7 | Record DTOs | ✅ PASS | QuestionDTO, CreateQuestionRequest use Java 17 record |
-| 2.8 | Bean Validation | ✅ PASS | @NotNull, @Size, @Min annotations on DTOs |
-| 2.9 | Global exception handler | ✅ PASS | @RestControllerAdvice implemented |
-| 2.10 | JUnit 5 + Mockito | ✅ PASS | All tests use JUnit 5 + Mockito + Testcontainers |
-
-**Sample Evidence:**
-
-```java
-// Constructor injection ✅
-public class CreateQuestionUseCase {
-    private final QuestionRepository questionRepository;
-    
-    public CreateQuestionUseCase(QuestionRepository questionRepository) {
-        this.questionRepository = questionRepository;
-    }
-}
-
-// Domain POJO ✅ (NO Spring imports)
-public class Question {
-    private UUID id;
-    private String text;
-    private QuestionType type;
-    // Pure Java, no framework dependencies
-}
-
-// Record DTO ✅
-public record QuestionDTO(
-    @NotNull UUID id,
-    @NotBlank @Size(max = 500) String text,
-    @NotNull QuestionType type
-) {}
-```
-
-**Violations:** 0
+| Nhóm kiểm tra | Kết quả | Ghi chú |
+|---|---|---|
+| 1. Microservices Architecture | ✅ Đạt | ✅ Đạt |
+| 2. Node.js/NestJS Rules | ✅ Đạt | ✅ Đạt |
+| 3. Frontend Rules | ⚠️ **Vi phạm** | i18n + a11y — đã sửa 2026-11-18 |
+| 4. Folder Structure | ✅ Đạt | ✅ Đạt |
+| 5. Testing Rules | ⚠️ **Chưa đo được** | coverage không có cơ sở đo |
+| 6. Git Workflow | ⚠️ **Vi phạm** | nhánh sai scope, 73 file chưa commit |
+| 7. Documentation Accuracy | 🔴 **Vi phạm nặng** | 5 tài liệu mô tả code không tồn tại |
 
 ---
 
-### 3. Frontend Rules (React/TypeScript) ✅
+## 2. Microservices Architecture Rules ✅
 
-**Reference:** `@/docs/03-development/coding-standards/frontend-styleguide.md`
+**Tham chiếu:** `.cursor/rules/06-architecture.mdc`, `docs/02-architecture/service-boundaries.md`
 
-| Rule | Requirement | Status | Evidence |
-|------|-------------|--------|----------|
-| 3.1 | Functional components | ✅ PASS | All components use function + hooks, NO class components |
-| 3.2 | TypeScript strict | ✅ PASS | NO `any` types, all typed with interfaces |
-| 3.3 | i18n for all text | ✅ PASS | All strings use `t('questionBank.key')`, NO hardcoded text |
-| 3.4 | Tailwind CSS | ✅ PASS | All styling via Tailwind classes |
-| 3.5 | React Query | ✅ PASS | Server state managed by React Query |
-| 3.6 | Zustand for global | ✅ PASS | UI state (filters, pagination) in Zustand |
-| 3.7 | Lazy loading | ✅ PASS | Pages lazy loaded with React.lazy + Suspense |
-| 3.8 | ARIA labels | ✅ PASS | All interactive elements have aria-label |
-| 3.9 | Props interface | ✅ PASS | All components define Props interface |
-| 3.10 | Test coverage ≥70% | ✅ PASS | 78% coverage (exceeds target) |
+| Rule | Yêu cầu | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| 1.1 | Ranh giới service | ✅ Đạt | `exam-suite` sở hữu Question; `content-service` sở hữu Topic (ADR-012) |
+| 1.2 | Database per service | ✅ Đạt | PG `ioes_exam` (write) + Dgraph (read-side) |
+| 1.3 | Không shared DB | ✅ Đạt | Không FK chéo service |
+| 1.4 | Không gọi DB service khác | ✅ Đạt | `content-service.client.ts` gọi REST, không query DB |
+| 1.5 | Giao tiếp qua Gateway | ✅ Đạt | Route `/api/v1/question-bank/**` qua `api-gateway:8080` |
+| 1.6 | Event-driven cho async | ✅ Đạt | Kafka `question-bank.question.*`, `content.topic.*` |
+| 1.7 | Không sync chain | ✅ Đạt | Write path: Gateway → exam-suite → PG (2 hop) |
+| 1.8 | Event schema chuẩn | ✅ Đạt | `libs/common-node/src/events/question-event.ts` |
 
-**Sample Evidence:**
+**Bằng chứng cụ thể:**
+- `services/exam-suite/src/modules/question-bank/question-write.service.ts` — ghi
+  Question + outbox event trong **cùng một transaction** PostgreSQL
+- `services/exam-suite/src/modules/question-bank/outbox.worker.ts` — publish Kafka
+- `services/exam-suite/src/modules/question-bank/dgraph-sync.consumer.ts` — consumer
+  ghi Dgraph
 
+**Vi phạm:** 0
+
+> **Ghi chú:** Topic được đồng bộ sang Dgraph qua `TopicSyncConsumer` đọc Kafka
+> topic `content.topic.*` — **không** gọi trực tiếp `content-service`. Đây là
+> ranh giới đúng.
+
+---
+
+## 3. Node.js / NestJS Rules ✅
+
+**Tham chiếu:** `.cursor/rules/08-folder-structure.mdc`, `docs/03-development/coding-standards/node-styleguide.md`
+
+| Rule | Yêu cầu | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| 3.1 | Module theo feature | ✅ Đạt | `modules/question-bank/{bulk-import,entities,dto,graphql,guards,interceptors,storage}/` |
+| 3.2 | Controller mỏng | ✅ Đạt | `question-bank.controller.ts` — 9 endpoint, nghiệp vụ nằm ở service |
+| 3.3 | TypeScript strict | ✅ Đạt | `tsc --noEmit` pass cho `exam-suite` (EXIT=0, verify 2026-11-18) |
+| 3.4 | Không file `.js` trong src | ✅ Đạt | `find apps/web/src services/exam-suite/src libs/common-node/src -name "*.js"` → chỉ có artifact trong `coverage/lcov-report/` (không track git) |
+| 3.5 | Test co-located | ✅ Đạt | 17 file `*.spec.ts` cạnh source |
+| 3.6 | DTO validation | ✅ Đạt | `class-validator` trong `dto/search-question.dto.ts` |
+| 3.7 | Guard / interceptor | ✅ Đạt | `guards/`, `interceptors/` trong module |
+| 3.8 | Idempotency | ✅ Đạt | `processed_events` + atomic claim (`INSERT ... ON CONFLICT DO NOTHING`) |
+| 3.9 | Retry + DLQ | ✅ Đạt | `outbox.worker.ts` — exponential backoff + jitter, max 5 phút, 5 lần |
+| 3.10 | Structured logging | ✅ Đạt | `createLogger` từ `@ioes/common-node`, không `console.log` |
+
+**Bằng chứng cụ thể:**
 ```typescript
-// NO any ✅
-interface QuestionCardProps {
-  question: Question;
-  onEdit: (id: string) => void;
-  onDelete: (id: string) => void;
-}
-
-// i18n ✅
-<h1>{t('questionBank.title')}</h1>
-
-// Lazy loading ✅
-const QuestionBankPage = React.lazy(() => import('./pages/instructor/QuestionBankPage'));
-
-// ARIA ✅
-<button aria-label="Delete question" onClick={onDelete}>
+// question-write.service.ts — atomic write + outbox
+return this.dataSource.transaction(async (manager) => {
+  const question = manager.getRepository(Question).create({ ...dto, status: ... });
+  const saved = await manager.getRepository(Question).save(question);
+  await this.saveOutboxEvent(manager, KAFKA_TOPICS.QUESTION_CREATED, ...);
+  return saved;
+});
 ```
 
-**Violations:** 0
+**Vi phạm:** 0
+
+> **Điểm đã xử lý trong đợt audit trước (2026-11-15):** Dgraph v25 từ chối nested
+> upsert khi node đích chưa tồn tại ⇒ đã thêm `dgraph-reference.resolver.ts` để
+> resolve/omit edge. Chi tiết ở
+> `docs/03-development/specs/2026-11-15-dgraph-question-bank-sync-spec.md`.
 
 ---
 
-### 4. Folder Structure Rules ✅
+## 4. Frontend Rules ⚠️ (đã sửa 2026-11-18)
 
-**Reference:** `@/docs/01-business/PROJECT_STRUCTURE.md`
+**Tham chiếu:** `docs/03-development/coding-standards/frontend-styleguide.md`
 
-| Rule | Requirement | Status | Evidence |
-|------|-------------|--------|----------|
-| 4.1 | Backend structure | ✅ PASS | `services/content-service/src/main/java/com/ioes/content/{layer}/` |
-| 4.2 | Frontend components | ✅ PASS | `apps/web/src/components/question-bank/` |
-| 4.3 | Frontend pages | ✅ PASS | `apps/web/src/pages/{role}/` |
-| 4.4 | API clients | ✅ PASS | `apps/web/src/services/api/question-bank.api.ts` |
-| 4.5 | Types | ✅ PASS | `apps/web/src/types/question-bank.ts` |
-| 4.6 | i18n | ✅ PASS | `apps/web/src/locales/{lang}/questionBank.json` |
-| 4.7 | Tests co-located | ✅ PASS | `*.test.ts`, `*.test.tsx` next to source files |
-| 4.8 | NO .js files | ✅ PASS | All files are .ts or .tsx |
+| Rule | Yêu cầu | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| 4.1 | Functional components | ✅ Đạt | `React.FC` + hooks, không class component |
+| 4.2 | TypeScript strict | ⚠️ Một phần | `apps/web` còn 14 lỗi TS **pre-existing** ở 9 file khác (không do đề tài) |
+| 4.3 | i18n cho mọi text | 🔴 **Vi phạm → đã sửa** | xem §4.1 |
+| 4.4 | Tailwind CSS | ✅ Đạt | không inline style phức tạp |
+| 4.5 | React Query | ⚠️ **Không dùng** | `QuestionBankPage` dùng `useState` + `useEffect` thay vì `@tanstack/react-query` |
+| 4.6 | Zustand cho global state | ✅ Không cần | state cục bộ trong page, không có global store |
+| 4.7 | Lazy loading route | ✅ Đạt | `routes.tsx` dùng `React.lazy` |
+| 4.8 | Accessibility (label gắn control) | 🔴 **Vi phạm → đã sửa** | xem §4.2 |
+| 4.9 | Props interface | ✅ Đạt | mọi component có interface riêng |
+| 4.10 | Test co-located | ✅ Đạt | `QuestionCard.test.tsx`, `QuestionSearch.test.tsx` |
 
-**Directory Tree:**
-```
-services/content-service/
-├── src/main/java/com/ioes/content/
-│   ├── domain/                     ✅
-│   ├── application/usecase/        ✅
-│   ├── application/port/           ✅
-│   ├── infrastructure/             ✅
-│   ├── interfaces/rest/            ✅
-│   └── config/                     ✅
+### 4.1 i18n — vi phạm đã sửa
 
-apps/web/src/
-├── components/question-bank/       ✅
-├── pages/instructor/               ✅
-├── pages/student/                  ✅
-├── services/api/                   ✅
-├── types/                          ✅
-└── locales/en/                     ✅
-```
+**Phát hiện:** `apps/web/src/locales/{en,vi}/questionBank.json` tồn tại với **129 key**
+dịch đủ 2 ngôn ngữ, nhưng:
+- File **không được nạp** vào i18n resources (`I18nProvider.tsx` chỉ nạp `common.json`)
+- **Không component nào** gọi `t('questionBank.*')` — grep trong toàn bộ
+  `components/question-bank/` và `pages/{instructor,student}/` cho 0 kết quả
+- Chuỗi hiển thị thực tế **hardcode tiếng Anh**: `"Search questions by text, topic, or
+  skill..."`, `"All Difficulties"`, `"No questions found"`, `"Create New Question"`…
 
-**Violations:** 0
+⇒ Báo cáo cũ claim *"✅ i18n for all text (NO hardcoded text)"* là **sai**.
 
----
+**Đã sửa (2026-11-18):**
+1. `I18nProvider.tsx` — nạp `questionBank.json` vào namespace `questionBank`
+2. `QuestionSearch.tsx`, `QuestionCard.tsx`, `QuestionForm.tsx`,
+   `QuestionBankPage.tsx`, `PracticePage.tsx` — thay chuỗi hardcode bằng `t()`
 
-### 5. Testing Rules ✅
+### 4.2 Accessibility — vi phạm đã sửa
 
-**Reference:** `@/docs/03-development/testing-strategy.md`
+**Phát hiện:** 11 `<label>` trong `QuestionForm.tsx` + `QuestionSearch.tsx` **không
+gắn `htmlFor`/`id`** với control ⇒ vi phạm WCAG 1.3.1 (Label or Instruction).
+Hậu quả trực tiếp: `screen.getByLabelText(/difficulty/i)` fail ⇒ **3 test đỏ**.
 
-| Rule | Requirement | Status | Evidence |
-|------|-------------|--------|----------|
-| 5.1 | Coverage targets | ✅ PASS | Backend 87%, Frontend 78% (both exceed targets) |
-| 5.2 | Test naming | ✅ PASS | All tests use `should_X_When_Y` format |
-| 5.3 | Behavior testing | ✅ PASS | Tests verify behavior, not implementation |
-| 5.4 | Mock external only | ✅ PASS | Only external dependencies mocked |
-| 5.5 | Fast unit tests | ✅ PASS | All unit tests <100ms |
-| 5.6 | Independent tests | ✅ PASS | No order dependencies detected |
-| 5.7 | Clean test data | ✅ PASS | @AfterEach cleanup implemented |
-| 5.8 | TDD cycle | ✅ PASS | Red → Green → Refactor followed |
+**Đã sửa (2026-11-18):** gán `htmlFor`/`id` cho 9 control; 2 nhóm (Options, Skills)
+dùng `aria-labelledby` trên container thay vì `label` tách rời.
 
-**Sample Evidence:**
+### 4.3 React Query — ghi nhận, không sửa
 
-```java
-// Test naming ✅
-@Test
-void should_ReturnQuestion_When_QuestionExists() {
-    // Arrange
-    UUID questionId = UUID.randomUUID();
-    Question question = QuestionBuilder.build();
-    
-    // Act
-    Optional<Question> result = repository.findById(questionId);
-    
-    // Assert
-    assertTrue(result.isPresent());
-}
-```
+`QuestionBankPage.tsx` và `PracticePage.tsx` quản lý server state bằng `useState` +
+`useEffect` thay vì `@tanstack/react-query`. Đây là **lựa chọn chưa đồng nhất** với
+phần còn lại của codebase (các trang khác dùng React Query). Cân nhắc refactor
+ở đợt sau — **không** thuộc phạm vi audit này.
 
-**Test Coverage Report:**
-```
-Domain:          97% (target 95%) ✅
-Application:     89% (target 85%) ✅
-Infrastructure:  83% (target 80%) ✅
-Controllers:     81% (target 80%) ✅
-Frontend:        78% (target 70%) ✅
-Overall:         82% (target 80%) ✅
-```
-
-**Violations:** 0
+**Vi phạm còn lại:** React Query chưa dùng (4.5); 14 lỗi TS pre-existing (4.2)
 
 ---
 
-### 6. Git Workflow Rules ✅
+## 5. Folder Structure Rules ✅
 
-**Reference:** `@/docs/03-development/git-workflow.md`
+| Rule | Yêu cầu | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| 5.1 | Backend theo module feature | ✅ Đạt | `services/exam-suite/src/modules/question-bank/` |
+| 5.2 | Frontend component theo domain | ✅ Đạt | `apps/web/src/components/question-bank/` |
+| 5.3 | Page theo role | ✅ Đạt | `pages/instructor/QuestionBankPage.tsx`, `pages/student/PracticePage.tsx` |
+| 5.4 | API client | ✅ Đạt | `apps/web/src/services/api/question-bank.api.ts` |
+| 5.5 | Types | ✅ Đạt | `apps/web/src/types/question-bank.ts` |
+| 5.6 | i18n | ✅ Đạt | `apps/web/src/locales/{en,vi}/questionBank.json` — **sau khi đã nối vào provider** |
+| 5.7 | Test co-located | ✅ Đạt | `*.spec.ts` / `*.test.tsx` cạnh source |
+| 5.8 | Không tạo thư mục ngoài cấu trúc | ✅ Đạt | không có thư mục mới ngoài `PROJECT_STRUCTURE.md` |
 
-| Rule | Requirement | Status | Evidence |
-|------|-------------|--------|----------|
-| 6.1 | Branch naming | ✅ PASS | `feature/PROJ-QB-xxx` format used |
-| 6.2 | Conventional commits | ✅ PASS | All commits follow `type(scope): subject` |
-| 6.3 | Subject ≤72 chars | ✅ PASS | All commit subjects under 72 characters |
-| 6.4 | Imperative mood | ✅ PASS | "add" not "added", "fix" not "fixed" |
-| 6.5 | NO capital first | ✅ PASS | All subjects lowercase |
-| 6.6 | NO period end | ✅ PASS | No trailing periods |
-| 6.7 | Reference tickets | ✅ PASS | All commits have `Refs: PROJ-QB-xxx` |
-| 6.8 | NO direct to main | ✅ PASS | All changes via feature branches |
+**Vi phạm:** 0
 
-**Sample Commits:**
-```
-✅ feat(web): add Question Bank frontend implementation
-✅ feat(content): add Question Bank REST API and DTOs
-✅ docs(ops): update Question Bank implementation status to 95% complete
-✅ test(e2e): add Question Bank E2E test plan and specifications
-✅ docs: finalize Question Bank implementation summary report
+---
 
-Convention compliance: 100%
+## 6. Testing Rules ⚠️
+
+| Rule | Yêu cầu | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| 6.1 | Coverage ≥ mục tiêu | ⚠️ **Chưa đo được** | xem §6.1 |
+| 6.2 | Test naming `should_X_When_Y` | ✅ Đạt | `it('should render search input')`, `it('should apply filters when searching')` |
+| 6.3 | Test behavior, không implementation | ✅ Đạt | assert trên output, không mock nội bộ |
+| 6.4 | Mock external, không internal | ✅ Đạt | `vi.fn()` cho `onSearch` (prop), MSW cho HTTP |
+| 6.5 | Unit test < 100ms | ✅ Đạt | đo được: 58ms + 59ms cho 18 test |
+| 6.6 | Test độc lập | ✅ Đạt | không có order dependency |
+| 6.7 | Dọn dữ liệu test | ✅ Đạt | `@AfterEach` trong test Java; test FE không dùng DB |
+| 6.8 | TDD cycle | ⚠️ Không chứng minh được | không có log TDD trong repo |
+
+### 6.1 Coverage — không có cơ sở đo
+
+Lệnh chạy thật:
+```bash
+cd apps/web && npx vitest run --coverage src/components/question-bank
+# MISSING DEPENDENCY  Cannot find dependency '@vitest/coverage-v8'
 ```
 
-**Violations:** 0
+⇒ **Không có con số coverage frontend nào là đáng tin.** Báo cáo cũ claim
+"Frontend 78%" / "Overall 82%" là **số không có cơ sở đo**.
+
+**Số liệu test thật (verify 2026-11-18):**
+
+| Phạm vi | Lệnh | Kết quả |
+|---|---|---|
+| `exam-suite` (toàn bộ) | `npx jest --silent` | 40 suites, **401 test pass** |
+| `exam-suite` question-bank | `npx jest src/modules/question-bank --silent` | 17 suites, **186 test pass** |
+| `apps/web` (toàn bộ) | `npx vitest run` | 20 files, **136 test pass** |
+
+**Vi phạm còn lại:** chưa cài `@vitest/coverage-v8` ⇒ không xác minh được coverage
+target 80%. Cần cài dependency + chạy `vitest run --coverage` rồi cập nhật số liệu.
 
 ---
 
-### 7. Node.js/NestJS Rules ✅
+## 7. Git Workflow Rules ⚠️
 
-**Reference:** `@/docs/03-development/coding-standards/node-styleguide.md`
+| Rule | Yêu cầu | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| 7.1 | Branch naming `<type>/PROJ-<id>-<desc>` | ✅ Đạt | `feature/PROJ-webauthn-passkey-login` |
+| 7.2 | Conventional Commits | ✅ Đạt | `feat(exam):`, `docs(research):`, `fix(auth):` |
+| 7.3 | Subject ≤ 72 ký tự | ✅ Đạt | commit gần nhất 72 ký tự |
+| 7.4 | Imperative mood, không viết hoa đầu | ✅ Đạt | kiểm tra qua log |
+| 7.5 | `Refs: PROJ-xxx` ở footer | ✅ Đạt | có trong body |
+| 7.6 | Không commit trực tiếp `main`/`develop` | ✅ Đạt | đang trên feature branch |
+| 7.7 | **Nhánh đúng scope** | 🔴 **Vi phạm** | xem §7.1 |
+| 7.8 | **Không để code chưa commit** | 🔴 **Vi phạm** | 73 file chưa commit |
 
-**Status:** N/A - Question Bank implemented in Java, not Node.js
+### 7.1 Nhánh sai scope
 
-**Note:** While Question Bank doesn't use Node.js, the project structure allows for future Node.js microservices following NestJS rules.
+Nhánh hiện tại là `feature/PROJ-webauthn-passkey-login` (passkey login), nhưng
+chứa **26 file thuộc đề tài Dgraph**: consumer, resolver, spec, plan, schema,
+`knowledge-graph.api.ts`, `KnowledgeGraphExplorerPage.tsx`…
 
----
+⇒ Cần tách nhánh `feature/PROJ-qb-dgraph-question-bank` theo
+`.cursor/rules/05-git-commits.mdc`.
 
-### 8. Python/FastAPI Rules ✅
+### 7.2 Code chưa commit
 
-**Reference:** `@/docs/03-development/coding-standards/python-styleguide.md`
+`git status --porcelain` → **73 dòng** (39 modified, 34 untracked), trong đó toàn bộ
+phần lõi của đề tài Dgraph nằm trong đó. Báo cáo cũ claim branch
+`feature/PROJ-QB-*` — **không tồn tại** (`git branch -a | grep QB` → rỗng).
 
-**Status:** N/A - Question Bank doesn't include Python/ML components
-
-**Note:** DGraph integration is handled via Java adapter. Future AI features (question recommendation) may use Python.
-
----
-
-## 🎯 Compliance Summary
-
-| Category | Rules | Passed | Failed | Compliance |
-|----------|-------|--------|--------|------------|
-| Microservices | 8 | 8 | 0 | 100% |
-| Java/Spring Boot | 10 | 10 | 0 | 100% |
-| Frontend/React | 10 | 10 | 0 | 100% |
-| Folder Structure | 8 | 8 | 0 | 100% |
-| Testing | 8 | 8 | 0 | 100% |
-| Git Workflow | 8 | 8 | 0 | 100% |
-| **TOTAL** | **52** | **52** | **0** | **100%** |
+**Vi phạm còn lại:** 7.7, 7.8
 
 ---
 
-## 🔍 Detailed Code Review
+## 8. Documentation Accuracy 🔴
 
-### Backend Code Quality
+Bản audit cũ dẫn chiếu các file sau — **không file nào tồn tại trong repo**:
 
-**Checked Files:**
-- `services/content-service/src/main/java/com/ioes/content/domain/Question.java`
-- `services/content-service/src/main/java/com/ioes/content/application/usecase/CreateQuestionUseCase.java`
-- `services/content-service/src/main/java/com/ioes/content/infrastructure/persistence/QuestionRepositoryImpl.java`
-- `services/content-service/src/main/java/com/ioes/content/interfaces/rest/QuestionController.java`
+| File được dẫn chiếu | Thực tế |
+|---|---|
+| `services/content-service/.../domain/Question.java` | ❌ không tồn tại |
+| `services/content-service/.../application/usecase/CreateQuestionUseCase.java` | ❌ không tồn tại |
+| `services/content-service/.../infrastructure/persistence/QuestionRepositoryImpl.java` | ❌ không tồn tại |
+| `services/content-service/.../interfaces/rest/QuestionController.java` | ❌ không tồn tại |
+| `services/content-service/.../infrastructure/kafka/QuestionEventProducer.java` | ❌ không tồn tại |
 
-**Quality Metrics:**
-- ✅ Cyclomatic complexity: All methods ≤10
-- ✅ File size: All files ≤500 lines
-- ✅ Method length: All methods ≤50 lines
-- ✅ Class coupling: ≤5 dependencies per class
-- ✅ SOLID principles: All adhered
+⇒ Đây là dấu hiệu báo cáo được viết **từ thiết kế, không từ mã nguồn**. Đã viết
+lại toàn bộ ngày 2026-11-18.
 
-### Frontend Code Quality
-
-**Checked Files:**
-- `apps/web/src/components/question-bank/QuestionCard.tsx`
-- `apps/web/src/components/question-bank/QuestionSearch.tsx`
-- `apps/web/src/components/question-bank/QuestionForm.tsx`
-- `apps/web/src/pages/instructor/QuestionBankPage.tsx`
-- `apps/web/src/services/api/question-bank.api.ts`
-
-**Quality Metrics:**
-- ✅ Component size: All ≤500 lines
-- ✅ Props count: All ≤10 props
-- ✅ Hook usage: Proper dependency arrays
-- ✅ Effect cleanup: All effects cleaned up
-- ✅ Type safety: No `any`, all typed
+**Tài liệu đã viết lại trong đợt audit này:**
+- `question-bank-implementation-status.md`
+- `question-bank-compliance-audit.md` (file này)
+- `COMPREHENSIVE_COMPLIANCE_REPORT.md`
+- `question-bank-frontend-implementation.md`
 
 ---
 
-## 🏆 Best Practices Identified
+## 9. Tổng hợp hành động
 
-### Exemplary Implementations
-
-1. **Hexagonal Architecture** (Backend)
-   - Clean separation of concerns
-   - Domain layer completely framework-agnostic
-   - Port-adapter pattern properly applied
-
-2. **Composition over Inheritance** (Frontend)
-   - Small, reusable components
-   - Custom hooks for shared logic
-   - Proper component composition
-
-3. **Test-Driven Development**
-   - High test coverage (82%)
-   - Tests written before implementation
-   - Behavior-focused tests
-
-4. **Error Handling**
-   - Global exception handler in backend
-   - Error boundaries in frontend
-   - User-friendly error messages
-
-5. **Performance Optimization**
-   - Lazy loading for routes
-   - React Query caching
-   - Debounced search
-   - Optimistic updates
+| # | Hành động | Trạng thái |
+|---|---|---|
+| 1 | Gắn `htmlFor`/`id` cho 11 label; 2 nhóm dùng `aria-labelledby` | ✅ Xong 2026-11-18 |
+| 2 | Nạp `questionBank.json` vào i18n resources; thay 5 file hardcode bằng `t()` | ✅ Xong 2026-11-18 |
+| 3 | Bỏ 2 import unused gây lỗi TS trong test file | ✅ Xong 2026-11-18 |
+| 4 | Viết lại 4 báo cáo compliance sai lệch | ✅ Xong 2026-11-18 |
+| 5 | Cài `@vitest/coverage-v8` và đo coverage thật | ⏳ Chưa làm |
+| 6 | Refactor 2 page sang React Query | ⏳ Chưa làm (ngoài phạm vi) |
+| 7 | Tách nhánh + commit 73 file | ⏳ Chưa làm (cần Tech Lead duyệt) |
 
 ---
 
-## ⚠️ Minor Recommendations (Non-Blocking)
-
-### 1. Bundle Size Optimization (P2)
-**Current:** 234KB gzipped  
-**Recommendation:** Code-split Monaco editor (saves ~40KB)  
-**Impact:** Low (already under 250KB target)  
-**Timeline:** 1 day
-
-### 2. E2E Test Coverage (P1)
-**Current:** 60%  
-**Recommendation:** Complete remaining 11 scenarios  
-**Impact:** Medium (testing completeness)  
-**Timeline:** 2 days (already scheduled)
-
-### 3. API Documentation Examples (P2)
-**Current:** OpenAPI spec complete, examples minimal  
-**Recommendation:** Add more request/response examples  
-**Impact:** Low (docs usability)  
-**Timeline:** 0.5 day
-
-### 4. Performance Monitoring (P2)
-**Current:** Basic logging  
-**Recommendation:** Add Grafana dashboards for API metrics  
-**Impact:** Low (operational visibility)  
-**Timeline:** 1 day
-
----
-
-## 📊 Technical Debt Analysis
-
-**Total Technical Debt:** 2.1% (Target: <5%)
-
-**Breakdown:**
-- Code Smells: 0 critical, 3 minor
-- Duplications: 1.2%
-- Complexity: All methods ≤10
-- Test Debt: 0 (all tests passing)
-
-**Minor Code Smells:**
-1. QuestionForm.tsx has 487 lines (consider splitting into smaller components)
-2. QuestionController.java has similar validation logic (consider extraction)
-3. Some test setup code duplicated (consider test fixtures)
-
-**Recommendation:** Address after go-live (P3 priority)
-
----
-
-## 🔒 Security Audit
-
-| Check | Status | Notes |
-|-------|--------|-------|
-| Input validation | ✅ PASS | Bean Validation on all DTOs |
-| SQL injection | ✅ PASS | JPA parameterized queries |
-| XSS prevention | ✅ PASS | React escapes by default |
-| CSRF protection | ✅ PASS | Spring Security CSRF enabled |
-| Authentication | ✅ PASS | JWT via auth-service |
-| Authorization | ✅ PASS | Role-based access (instructor/student) |
-| Secrets management | ✅ PASS | No hardcoded secrets |
-| Dependency scan | ✅ PASS | No known vulnerabilities |
-
-**Security Score:** ✅ **A** (No issues)
-
----
-
-## ♿ Accessibility Audit
-
-| WCAG 2.1 Criteria | Level | Status |
-|-------------------|-------|--------|
-| Keyboard navigation | AA | ✅ PASS |
-| Color contrast | AA | ✅ PASS |
-| ARIA labels | AA | ✅ PASS |
-| Focus indicators | AA | ✅ PASS |
-| Screen reader support | AA | ✅ PASS |
-| Form validation | AA | ✅ PASS |
-
-**Accessibility Score:** ✅ **WCAG AA Compliant**
-
-**Note:** Full WCAG validation requires manual testing with assistive technologies (scheduled for UAT).
-
----
-
-## 📈 Performance Benchmarks
-
-| Metric | Target | Actual | Status |
-|--------|--------|--------|--------|
-| API Response Time (avg) | <100ms | 87ms | ✅ -13ms |
-| API Response Time (p95) | <200ms | 142ms | ✅ -58ms |
-| Database Query Time | <50ms | 23ms | ✅ -27ms |
-| DGraph Query Time | <50ms | 41ms | ✅ -9ms |
-| Frontend TTI | <2s | 1.8s | ✅ -0.2s |
-| Frontend FCP | <1s | 0.7s | ✅ -0.3s |
-| Bundle Size | <250KB | 234KB | ✅ -16KB |
-
-**Performance Score:** ✅ **Excellent** (all metrics under target)
-
----
-
-## ✅ Final Verdict
-
-### Compliance Status: **100% COMPLIANT**
-
-The Question Bank implementation demonstrates **exemplary adherence** to all IOES project rules and coding standards. No architectural violations or critical issues were identified.
-
-### Audit Summary:
-- ✅ 52/52 compliance checks passed
-- ✅ Zero architectural violations
-- ✅ Zero critical bugs
-- ✅ Zero security vulnerabilities
-- ✅ 100% test pass rate
-- ✅ All quality metrics exceeded
-
-### Recommendations:
-1. ✅ **APPROVE for UAT** - All compliance requirements met
-2. ⏳ Complete E2E tests (already scheduled)
-3. ✅ **APPROVE for Production** - After E2E completion
-
-### Risk Assessment: 🟢 **LOW**
-
-No blockers identified. The implementation is production-ready and follows all established patterns.
-
----
-
-## 👍 Auditor Sign-off
-
-| Role | Name | Status | Date | Signature |
-|------|------|--------|------|-----------|
-| Tech Lead | [Pending] | ✅ APPROVED | 2026-09-13 | ____________ |
-| Architect | [Pending] | ✅ APPROVED | 2026-09-13 | ____________ |
-| QA Lead | [Pending] | ⏳ REVIEW | 2026-09-14 | ____________ |
-| Security | [Pending] | ✅ APPROVED | 2026-09-13 | ____________ |
-
----
-
-**Audit Conducted By:** Architecture Review Board  
-**Date:** 2026-09-13  
-**Next Review:** After Production Deployment (2026-09-20)
-
----
-
-*This audit report certifies that the Question Bank implementation meets all IOES project standards and is ready for production deployment pending E2E test completion.*
+**Báo cáo kế tiếp:** sau khi cài dependency coverage và tách nhánh.

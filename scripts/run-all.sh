@@ -12,14 +12,17 @@
 #   4. Tao database + extensions
 #   5. Build Java jars + common-node + NestJS
 #   6. Khoi dong 12 service + frontend
-#   7. Health check
-#   8. Smoke test API qua gateway
+#   7. Bat tunnel ngrok (deploy HTTPS cho web app)
+#   8. Health check
+#   9. Smoke test API qua gateway
 #
 # Usage:
 #   bash scripts/run-all.sh              # chay day du
 #   bash scripts/run-all.sh --skip-build # bo qua buoc build (da build roi)
 #   bash scripts/run-all.sh --no-test    # khong chay smoke test
-#   bash scripts/run-all.sh --stop       # dung toan bo (app + docker)
+#   bash scripts/run-all.sh --ngrok       # bat tunnel ngrok (mac dinh: auto)
+#   bash scripts/run-all.sh --no-ngrok   # bo qua tunnel ngrok
+#   bash scripts/run-all.sh --stop       # dung toan bo (app + docker + ngrok)
 #   bash scripts/run-all.sh --status     # chi xem trang thai
 # ============================================
 set -uo pipefail
@@ -40,15 +43,20 @@ NC='\033[0m'
 SKIP_BUILD=0
 RUN_TEST=1
 ACTION="start"
+# 0 = auto (bat neu co ngrok.yml), 1 = bat, 2 = bo qua.
+NGROK_MODE=0
 
 for arg in "$@"; do
   case "$arg" in
     --skip-build) SKIP_BUILD=1 ;;
     --no-test)    RUN_TEST=0 ;;
+    --ngrok)      NGROK_MODE=1 ;;
+    --no-ngrok)   NGROK_MODE=2 ;;
     --stop)       ACTION="stop" ;;
     --status)     ACTION="status" ;;
     -h|--help)
-      grep -E "^#   " "$0" | sed 's/^#   //'
+      # Chỉ in phần "Usage:" — grep toàn file sẽ bắt nhầm comment ở bước 7.
+      sed -n '/^# Usage:/,/^# =====/p' "$0" | sed 's/^#   //; s/^# //'
       exit 0 ;;
     *) echo "Unknown option: $arg (dung --help)"; exit 1 ;;
   esac
@@ -66,6 +74,8 @@ die()   { err "$1"; exit 1; }
 if [ "$ACTION" = "stop" ]; then
   step "Dung application services"
   bash "$REPO_ROOT/scripts/run-local-stack.sh" --stop || true
+  step "Dung tunnel ngrok"
+  bash "$REPO_ROOT/scripts/ngrok-mobile-access.sh" stop || true
   step "Dung infrastructure containers"
   (cd "$COMPOSE_DIR" && docker compose down) || true
   ok "Da dung toan bo stack"
@@ -86,7 +96,7 @@ echo "╚═══════════════════════�
 # ---------------------------------------------------------------
 # 1. Prerequisites
 # ---------------------------------------------------------------
-step "1/8 Kiem tra prerequisites"
+step "1/9 Kiem tra prerequisites"
 
 missing=0
 check_cmd() {
@@ -117,7 +127,7 @@ ok "Docker Compose OK"
 # ---------------------------------------------------------------
 # 2. .env
 # ---------------------------------------------------------------
-step "2/8 Cau hinh moi truong (.env)"
+step "2/9 Cau hinh moi truong (.env)"
 
 if [ ! -f "$REPO_ROOT/.env" ]; then
   if [ -f "$REPO_ROOT/.env.example" ]; then
@@ -149,7 +159,7 @@ set +a
 # ---------------------------------------------------------------
 # 3. Infrastructure
 # ---------------------------------------------------------------
-step "3/8 Khoi dong infrastructure (Docker Compose)"
+step "3/9 Khoi dong infrastructure (Docker Compose)"
 
 # Compose co the abort giua chung neu mot container chua kip healthy
 # (Kafka cold-start can ~60s, healthcheck khong co `start_period`).
@@ -200,7 +210,7 @@ done
 # ---------------------------------------------------------------
 # 4. Database
 # ---------------------------------------------------------------
-step "4/8 Tao database + extensions"
+step "4/9 Tao database + extensions"
 
 docker exec -i ioes-postgres psql -U ioes -d postgres \
   < "$COMPOSE_DIR/init-scripts/01-init-databases.sql" >/dev/null 2>&1 || true
@@ -221,7 +231,7 @@ fi
 # ---------------------------------------------------------------
 # 5. Build
 # ---------------------------------------------------------------
-step "5/8 Build services"
+step "5/9 Build services"
 
 if [ "$SKIP_BUILD" -eq 1 ]; then
   warn "Bo qua build (--skip-build)"
@@ -276,7 +286,7 @@ fi
 # ---------------------------------------------------------------
 # 6. Start services
 # ---------------------------------------------------------------
-step "6/8 Khoi dong 12 service + frontend"
+step "6/9 Khoi dong 12 service + frontend"
 
 bash "$REPO_ROOT/scripts/run-local-stack.sh" 2>&1 | sed 's/^/  /'
 
@@ -294,18 +304,65 @@ for i in $(seq 1 45); do
 done
 
 # ---------------------------------------------------------------
-# 7. Health check
+# 7. Deploy qua ngrok
 # ---------------------------------------------------------------
-step "7/8 Health check"
+step "7/9 Deploy HTTPS qua ngrok"
+
+NGROK_URL=""
+
+# Quyet dinh co bat tunnel hay khong.
+#   --ngrok     → bat, bao loi ro rang neu khong bat duoc
+#   --no-ngrok  → bo qua hoan toan
+#   mac dinh    → auto: bat neu co ngrok.yml (co authtoken); neu khong co thi
+#                 bo qua qua va canh bao, vi nhieu nguoi chi chay local.
+if [ "$NGROK_MODE" = "2" ]; then
+  warn "Bo qua tunnel ngrok (--no-ngrok)"
+else
+  NGROK_RC=0
+  if [ "$NGROK_MODE" = "1" ]; then
+    bash "$REPO_ROOT/scripts/ngrok-mobile-access.sh" start 2>&1 | sed 's/^/  /' || NGROK_RC=$?
+  else
+    # Auto-detect: can co ngrok + authtoken moi bat.
+    if bash "$REPO_ROOT/scripts/ngrok-mobile-access.sh" available >/dev/null 2>&1; then
+      bash "$REPO_ROOT/scripts/ngrok-mobile-access.sh" start 2>&1 | sed 's/^/  /' || NGROK_RC=$?
+    else
+      NGROK_RC=99
+    fi
+  fi
+
+  if [ "$NGROK_RC" = "99" ]; then
+    warn "Khong tim thay ngrok.yml — bo qua deploy ngrok."
+    warn "  Muon truy cap web app tu dien thoại / Internet:"
+    warn "    bash scripts/ngrok-mobile-access.sh start"
+  elif [ "$NGROK_RC" -ne 0 ]; then
+    err "ngrok khong len — xem $LOG_DIR/ngrok.log"
+    warn "Stack van chay binh thuong tren localhost:3000."
+  fi
+fi
+
+# Lay public URL (neu tunnel dang chay) de in ra cuoi script.
+NGROK_URL="$(curl -s -m 5 http://127.0.0.1:4040/api/tunnels 2>/dev/null \
+  | grep -o '"public_url":"[^"]*"' | head -1 | cut -d'"' -f4 || true)"
+
+if [ -n "$NGROK_URL" ]; then
+  ok "Public URL: $NGROK_URL"
+else
+  ok "Khong co public URL ngrok (chay local tren localhost:3000)"
+fi
+
+# ---------------------------------------------------------------
+# 8. Health check
+# ---------------------------------------------------------------
+step "8/9 Health check"
 bash "$REPO_ROOT/scripts/health-check.sh"
 HEALTH_RC=$?
 
 # ---------------------------------------------------------------
-# 8. Smoke test
+# 9. Smoke test
 # ---------------------------------------------------------------
 SMOKE_RC=0
 if [ "$RUN_TEST" -eq 1 ]; then
-  step "8/8 Smoke test API qua gateway"
+  step "9/9 Smoke test API qua gateway"
 
   # Gateway route bang Eureka (lb://<service>). Service moi dang ky
   # Eureka can ~30-60s de gateway refresh registry (registry-fetch-interval
@@ -376,7 +433,7 @@ except Exception:
   done
   SMOKE_RC=$smoke_rc
 else
-  step "8/8 Smoke test (bo qua --no-test)"
+  step "9/9 Smoke test (bo qua --no-test)"
 fi
 
 # ---------------------------------------------------------------
@@ -391,6 +448,13 @@ else
 fi
 echo "╚══════════════════════════════════════════════════════╝"
 echo ""
+if [ -n "$NGROK_URL" ]; then
+  echo "  ▶ WEB QUA INTERNET (HTTPS)  $NGROK_URL"
+  echo "      · Mở trên điện thoại / máy khác cùng hoặc khác mạng"
+  echo "      · Passkey hoạt động (RP ID = domain của URL này)"
+  echo "      · Ngrok free lần đầu sẽ hiện trang 'Visit Site' — bấm một lần"
+  echo ""
+fi
 echo "  Frontend      http://localhost:3000"
 echo "  API Gateway   http://localhost:8080"
 echo "  Eureka        http://localhost:9999"

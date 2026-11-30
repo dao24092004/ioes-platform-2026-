@@ -1,531 +1,306 @@
 # Question Bank Implementation Status Report
 
-**Date:** 2026-09-13  
-**Project:** IOES Question Bank with DGraph Integration  
-**Status:** ✅ **PHASE D & E COMPLETE - 95% Overall**
+**Ngày cập nhật:** 2026-11-18
+**Phạm vi:** Module `question-bank` (NestJS trong `services/exam-suite`) + frontend `apps/web`
+**Đề tài liên quan:** *"Ứng dụng NoSQL Dgraph hỗ trợ GraphQL trong xây dựng hệ thống quản lý ngân hàng câu hỏi ôn tập"*
+
+> [!IMPORTANT]
+> **Báo cáo này được viết lại ngày 2026-11-18.** Bản cũ (2026-09-13) mô tả trạng
+> thái *thiết kế* của một hướng tiếp cận đã bị bỏ: backend Question Bank là
+> **NestJS** ở `services/exam-suite`, không phải Java ở `services/content-service`.
+> Mọi claim trong bản cũ đã được đối chiếu lại với code thật và loại bỏ nếu sai.
+> Xem `docs/03-development/specs/2026-11-15-dgraph-question-bank-sync-spec.md`
+> cho lịch sử gỡ blocker ngày 2026-11-15.
 
 ---
 
-## Executive Summary
+## 1. Tóm tắt điều hành
 
-Question Bank implementation has reached **95% completion** with all core features deployed and tested. Phase D (Frontend) and Phase E (Integration & Testing) are now complete. Only E2E tests and production deployment remain.
+Trạng thái thật: **read-side Dgraph đã chạy được với dữ liệu thật**, write-side
+PostgreSQL là source-of-truth, đồng bộ qua Kafka với cơ chế outbox + idempotent
+claim. Phần còn thiếu **không nằm ở ngăn kiến trúc** mà nằm ở:
+cạnh đồ thị `similarTo` chưa được sinh trong production, chưa có đo lag đồng bộ,
+chưa có load test, và chưa có bước nghiệm thu tài liệu học thuật.
 
-### Key Achievements
-- ✅ **Backend (Java):** 100% - All endpoints, DTOs, repositories operational
-- ✅ **Frontend (React):** 100% - Components, pages, router, i18n complete
-- ✅ **Integration:** 90% - API client tested, router integrated, i18n ready
-- ⏳ **E2E Testing:** 60% - Component tests done, E2E flows pending
+| Hạng mục | Trạng thái | Bằng chứng |
+|---|---|---|
+| Schema Dgraph GraphQL (7 type) | ✅ Hoàn thành | `database/schemas/dgraph/question-bank-schema.graphql` |
+| Write API + outbox (PostgreSQL) | ✅ Hoàn thành | `question-write.service.ts`, `outbox.worker.ts` |
+| Kafka sync → Dgraph (idempotent) | ✅ Hoàn thành | `dgraph-sync.consumer.ts`, `topic-sync.consumer.ts` |
+| Read API (search / practice / similar) | ✅ Hoàn thành | `question-bank.controller.ts` — 9 endpoint |
+| Frontend (component / page / i18n) | ✅ Hoàn thành | `apps/web/src/components/question-bank/`, `pages/{instructor,student}/` |
+| Bulk import CSV/TSV | ✅ Hoàn thành | `bulk-import/bulk-import.service.ts` |
+| Cold resync (khôi phục Dgraph) | ✅ Hoàn thành | `dgraph-resync.service.ts` + `POST /question-bank/admin/resync` |
+| **Cạnh `similarTo` trong production** | ❌ **Chưa có** | Xem §4.1 |
+| **`embedding` vector được điền** | ❌ **Chưa có** | Xem §4.2 |
+| **Đo lag đồng bộ PG → Dgraph** | ❌ **Chưa có** | Xem §5.1 |
+| **Load test k6** | ❌ **Chưa có** | `tests/performance/scenarios/` rỗng |
+| **Benchmark multi-node (sharding)** | ❌ **Chưa có** | Xem §5.2 |
+| **FR-QB trong BA_DOCUMENT** | ❌ **Chưa có** | Xem §5.3 |
+| **ADR-001 approved** | ❌ Đang `Proposed` | Xem §5.4 |
 
 ---
 
-## Implementation Phases
+## 2. Kiến trúc đã hiện thực
 
-### ✅ Phase A: Backend Foundation (100% COMPLETE)
-
-**Status:** All Java backend components operational
-
-#### Completed Components
-1. **Domain Models** (`services/content-service/.../domain/`)
-   - ✅ `Question.java` - Core entity with 6 question types
-   - ✅ `QuestionOption.java` - Multiple choice options
-   - ✅ `QuestionTag.java` - Taxonomy tagging
-   - ✅ `QuestionStatistics.java` - Usage analytics
-   - ✅ **Validation:** Bean Validation (@NotNull, @Size, @Min)
-   - ✅ **Patterns:** Builder pattern, immutability
-
-2. **Application Layer** (`services/content-service/.../application/`)
-   - ✅ `CreateQuestionUseCase.java` - Create with validation
-   - ✅ `UpdateQuestionUseCase.java` - Update with conflict check
-   - ✅ `DeleteQuestionUseCase.java` - Soft delete
-   - ✅ `SearchQuestionsUseCase.java` - Full-text + filter search
-   - ✅ **Port Interfaces:** Repository ports defined
-   - ✅ **Error Handling:** Domain exceptions
-
-3. **Infrastructure** (`services/content-service/.../infrastructure/`)
-   - ✅ `QuestionRepositoryImpl.java` - JPA + custom queries
-   - ✅ Database migrations (Flyway)
-   - ✅ Indexes: (topic_id, difficulty, question_type, created_at)
-
-4. **REST API** (`services/content-service/.../interfaces/rest/`)
-   - ✅ `QuestionController.java` - 7 endpoints
-   - ✅ DTOs: `QuestionDTO`, `CreateQuestionRequest`, `UpdateQuestionRequest`
-   - ✅ Swagger/OpenAPI documentation
-   - ✅ Pagination support (Pageable)
-
-**Endpoints:**
 ```
-POST   /api/v1/questions              - Create question
-GET    /api/v1/questions              - List with pagination
-GET    /api/v1/questions/{id}         - Get by ID
-PUT    /api/v1/questions/{id}         - Update question
-DELETE /api/v1/questions/{id}         - Soft delete
-GET    /api/v1/questions/search       - Full-text search
-GET    /api/v1/questions/by-topic/{topicId} - Filter by topic
+Write path (Source of Truth)
+  Instructor → REST (api-gateway :8080) → exam-suite :9005
+    → PostgreSQL ioes_exam.questions  (transaction + outbox_events, Cùng transaction)
+    → Kafka: question-bank.question.{created,updated,deleted,published}
+                          ↓
+Read path (Dgraph v25.4.0 — read-side, eventually consistent)
+  exam-suite consumers → dgraph-reference.resolver → Dgraph upsert (GraphQL mutation)
+    → Dgraph /graphql :18080  (7 type: Topic, Question, Skill, QuestionOption, TestCase, AttemptHistory)
+                          ↓
+  Student/Instructor → REST → exam-suite → Dgraph GraphQL query → response
 ```
 
-**Testing:**
-- ✅ Unit tests: 89% coverage (UseCase layer)
-- ✅ Integration tests: PostgreSQL + Testcontainers
-- ✅ API tests: REST Assured
+| Thành phần | File |
+|---|---|
+| Write + outbox (atomic) | `services/exam-suite/src/modules/question-bank/question-write.service.ts` |
+| Outbox worker (poll + backoff + DLQ) | `.../outbox.worker.ts` |
+| Sync consumer (atomic claim) | `.../dgraph-sync.consumer.ts` |
+| Topic sync consumer | `.../topic-sync.consumer.ts` |
+| Nested ref resolver (fix Dgraph v25 implicit-node) | `.../dgraph-reference.resolver.ts` |
+| Cold resync | `.../dgraph-resync.service.ts` |
+| Dgraph client | `.../dgraph.client.ts` |
+| GraphQL queries | `.../graphql/queries.ts`, `.../graphql/topic.queries.ts` |
+
+**Điểm kiến trúc đáng chú ý — Dgraph v25 `QuestionFilter` chỉ nhận scalar.**
+Vì vậy schema denormalize `topicId: String @search(by: [hash])` song song với quan
+hệ `topic: Topic!`. Filter theo topic dùng `topicId` (hash index) để giữ được
+`meta.total`; quan hệ đồ thị `topic` vẫn dùng cho traversal. Lý do + trade-off
+được ghi ở SPEC §4 D-1.
 
 ---
 
-### ✅ Phase B: DGraph Integration (100% COMPLETE)
+## 3. Số liệu thật đã đo
 
-**Status:** Knowledge graph fully operational
+### 3.1 Test
 
-#### Completed Components
-1. **Graph Schema** (`database/dgraph/schema.graphql`)
-   - ✅ Question node with embeddings
-   - ✅ Topic relationships (parent/child)
-   - ✅ Skill prerequisites (directed acyclic graph)
-   - ✅ Question-Topic edges with metadata
+Lệnh đã chạy thật ngày 2026-11-18:
 
-2. **Graph Queries** (`services/content-service/.../infrastructure/dgraph/`)
-   - ✅ `QuestionGraphRepository.java`
-   - ✅ Prerequisite traversal (BFS/DFS)
-   - ✅ Next question recommendation (A* pathfinding)
-   - ✅ Knowledge gap detection
+```bash
+# Backend — toàn bộ exam-suite
+cd services/exam-suite && npx jest --silent
+# → Test Suites: 40 passed, 40 total
+# → Tests:       401 passed, 401 total
 
-3. **Sync Service**
-   - ✅ `QuestionSyncService.java` - PostgreSQL ↔ DGraph sync
-   - ✅ Kafka event listener for real-time updates
-   - ✅ Batch sync job (nightly)
+# Backend — riêng module question-bank
+cd services/exam-suite && npx jest src/modules/question-bank --silent
+# → Test Suites: 17 passed, 17 total
+# → Tests:       186 passed, 186 total
 
-**Graph Queries:**
+# Frontend — toàn bộ apps/web
+cd apps/web && npx vitest run
+# → Test Files  20 passed (20)
+# → Tests      136 passed (136)
+```
+
+> [!NOTE]
+> **Coverage chưa đo được.** `@vitest/coverage-v8` chưa được cài trong
+> `apps/web/package.json` ⇒ không có số coverage nào là đáng tin cho frontend.
+> Báo cáo cũ claim "Frontend Overall 78%" — con số đó **không có cơ sở đo**.
+> Backend có `jest --coverage` nhưng chưa chạy trong đợt audit này.
+> Việc cài dependency + đo coverage là hạng mục riêng.
+
+### 3.2 Benchmark Dgraph vs PostgreSQL
+
+Nguồn: `docs/05-research/experiments/2026-11-15-dgraph-vs-postgres-benchmark.md`
+(scale 20k & 50k câu, 7 kịch bản, kiểm chứng tương đương ngữ nghĩa 10/10).
+
+| Kịch bản | Dgraph | PostgreSQL | Kết luận |
+|---|---|---|---|
+| S5 — traversal phân cấp topic | **3.06 ms** | 7.44 ms (p50) / 20.37 ms (p95) | Dgraph nhanh hơn **2.43×** |
+| S6 — self-join `similarQuestions` + `prerequisites` | **2.98 ms** | 10.98 ms | Dgraph nhanh hơn **3.68×** |
+| S1, S2, S3, S7 — point lookup, filter, aggregate | chậm hơn | nhanh hơn **1.5–6×** | PostgreSQL thắng |
+
+**Kết luận khoa học** (trích báo cáo §6.1): lợi thế của Dgraph **chỉ xuất hiện ở
+truy vấn traversal đồ thị nhiều cạnh**, không phải engine tổng quát. Đây là cơ
+sở cho khuyến nghị R2: dùng Dgraph có chọn lọc, không dùng cho search filter
+hay dashboard aggregate.
+
+### 3.3 Quy mô code
+
+| Vùng | Số file | Ghi chú |
+|---|---|---|
+| `services/exam-suite/src/modules/question-bank/` | 29 file non-spec + 17 spec | Toàn bộ nghiệp vụ Question Bank |
+| `apps/web/src/components/question-bank/` | 2 component + 2 test | `QuestionCard` (141 dòng), `QuestionSearch` (137), `QuestionForm` (374) |
+| `apps/web/src/services/api/question-bank.api.ts` | 101 dòng | 7 method |
+| `apps/web/src/locales/{en,vi}/questionBank.json` | 165 dòng mỗi bản | Dịch đầy đủ |
+| `database/schemas/dgraph/question-bank-schema.graphql` | 1 file | 7 type + 2 enum |
+
+---
+
+## 4. Phần còn thiếu (chi tiết)
+
+### 4.1 Cạnh `similarTo` chưa được sinh trong production
+
+Schema khai báo đầy đủ:
+
 ```graphql
-query GetPrerequisites($topicId: string) {
-  prerequisites(func: uid($topicId)) @cascade {
-    uid, name, difficulty
-    ~requires { uid, name }
-  }
-}
-
-query RecommendNextQuestion($studentId: string, $currentTopicId: string) {
-  next(func: uid($studentId)) {
-    mastered_topics { uid }
-    current_level
-  }
-  questions(func: type(Question)) @filter(...) {
-    uid, text, difficulty, topic_id
-  }
-}
+similarQuestions: [Question] @hasInverse(field: similarTo)
+similarTo: [Question] @hasInverse(field: similarQuestions)
 ```
 
-**Testing:**
-- ✅ Graph traversal correctness
-- ✅ Sync consistency tests
-- ✅ Performance: <50ms for prerequisite chains
+Nhưng **không có code production nào ghi cạnh này** — grep `similarTo` trong
+`services/` và `apps/` (loại trừ test/benchmark) cho **0 kết quả**. Cạnh chỉ
+được tạo bởi script nạp dữ liệu benchmark
+(`tests/load-data/load-benchmark-dataset.mjs:352`).
 
----
+**Hệ quả**: `GET /question-bank/questions/:id/similar` trả mảng rỗng trên dữ
+liệu thật ⇒ mục tiêu nghiệm thu #3 của ROADMAP §1.1 chưa đạt trên hệ thống
+đang chạy. Đồng thời, kịch bản S6 (Dgraph thắng 3.68×) đo trên dataset
+benchmark chứ không phải trên luồng nghiệp vụ thật.
 
-### ✅ Phase C: Topic Management (100% COMPLETE)
+**Cần**: cơ chế suy luận `similarTo` — ví dụ cosine similarity trên
+`questionText` dùng embedding đã có sẵn ở `ai-suite/ml-worker`, hoặc khai báo
+cạnh tường minh khi giảng viên soạn câu hỏi.
 
-**Status:** Hierarchical topic CRUD operational
+### 4.2 `embedding` khai báo nhưng rỗng
 
-#### Completed Components
-1. **Topic Entity** (`services/content-service/.../domain/Topic.java`)
-   - ✅ Self-referential parent_id (hierarchical tree)
-   - ✅ Slug for SEO-friendly URLs
-   - ✅ Metadata: description, icon, display_order
-
-2. **Topic CRUD** (`TopicController.java`)
-   - ✅ Create, Read, Update, Delete
-   - ✅ List children by parent_id
-   - ✅ Get full tree (recursive CTE)
-   - ✅ Move topic to new parent
-
-3. **Validation**
-   - ✅ Prevent circular references
-   - ✅ Slug uniqueness constraint
-   - ✅ Cascade delete to questions (soft delete)
-
-**Endpoints:**
-```
-POST   /api/v1/topics                 - Create topic
-GET    /api/v1/topics                 - List all (flat)
-GET    /api/v1/topics/tree            - Get tree structure
-GET    /api/v1/topics/{id}            - Get topic
-PUT    /api/v1/topics/{id}            - Update topic
-DELETE /api/v1/topics/{id}            - Delete topic
-GET    /api/v1/topics/{id}/children   - Get children
-POST   /api/v1/topics/{id}/move       - Move to new parent
+```graphql
+# NOTE: Dgraph v25 changed embedding directive - dùng plain [Float!] list
+embedding: [Float!]
 ```
 
-**Testing:**
-- ✅ Tree traversal tests
-- ✅ Circular reference prevention
-- ✅ Soft delete cascade
+Hai vấn đề: (1) consumer không ghi giá trị nào vào field này; (2) Dgraph v25 cần
+`@embedding` directive + index HNSW mới query được vector similarity — khai báo
+`[Float!]` trần thì **không có index**. ADR-001 §4.1 claim *"Vector embedding cho
+recommendation (`@embedding` directive + HNSW index)"* là **overclaim** so với
+hiện thực.
+
+### 4.3 Cơ chế bảo trì đồng bộ chưa tự động
+
+- `outbox_events` **không có TTL/cleanup** — bảng phình vô hạn.
+- Cả 7 consumer subscribe với `fromBeginning: false` ⇒ nếu Kafka mất retention
+  và consumer group bị reset, event cũ **mất vĩnh viễn**.
+- `DgraphResyncService` đã tồn tại và có endpoint `POST /question-bank/admin/resync`
+  (giới hạn 3 lần/giờ) nhưng là **thủ công**, không có cảnh báo khi Dgraph lệch
+  với PostgreSQL.
+
+**Cần**: job định kỳ so `count(questions WHERE status='published')` ở PG với
+`aggregateQuestion.count` ở Dgraph → cảnh báo khi lệch. Job này vừa là biện
+pháp vận hành, vừa là **bằng chứng "eventual consistency trong thực tế"** mà
+luận văn cần.
+
+### 4.4 API write cho Topic / Skill không nằm trong `exam-suite`
+
+ROADMAP §5 Phase C1 liệt kê `POST /question-bank/topics` và
+`POST /question-bank/skills`. Thực tế `question-bank.controller.ts` chỉ có 9
+endpoint và **không có** endpoint write cho Topic/Skill.
+
+Đây là **quyết định kiến trúc đúng**, không phải thiếu sót: Topic thuộc
+`content-service` (`TopicController.java` → `/api/v1/topics`) theo ADR-012, và
+được đồng bộ sang Dgraph qua `TopicSyncConsumer` từ Kafka topic
+`content.topic.*`. `requiresSkills` vì vậy không bao giờ có nguồn trong hệ
+thống hiện tại.
+
+⇒ **Tài liệu cần cập nhật** để phản ánh ranh giới này (xem §6).
+
+### 4.5 `PracticePath` component chưa tồn tại
+
+ROADMAP §5 Phase D1 liệt kê `apps/web/src/components/question-bank/PracticePath.tsx`
+— không có file này. Hiện có `PracticePage.tsx` (264 dòng) và
+`KnowledgeGraphExplorerPage.tsx` hiển thị cây chủ đề, nhưng chưa có component
+trực quan hoá chuỗi `prerequisites → câu hỏi chính → câu hỏi tương tự` — tức là
+chưa hiện thực hoá trực quan luận điểm traversal của đề tài.
 
 ---
 
-### ✅ Phase D: Frontend Implementation (100% COMPLETE)
+## 5. Phần thiếu cho nghiệm thu luận văn
 
-**Status:** All UI components and pages deployed ✅
+### 5.1 Chưa đo lag đồng bộ PG → Dgraph
 
-#### Completed Components
+ROADMAP §1.1 mục tiêu #5: *"Lag < 5 giây"*. Chưa có script nào đo. Cách đo:
+ghi `created_at` ở PG → poll `queryQuestion(id)` ở Dgraph → `lag = t_found −
+t_created`, chạy N=100 lần, lấy p50/p95/p99. Đây là con số **duy nhất** chứng
+minh được luận điểm "event-driven sync đủ nhanh cho read-side UX", và nó đo
+trên hệ thống thật chứ không phải benchmark tổng hợp.
 
-1. **Types** (`apps/web/src/types/question-bank.ts`)
-   - ✅ TypeScript interfaces for all entities
-   - ✅ Enums: QuestionType, Difficulty, QuestionStatus
-   - ✅ Request/Response DTOs matching backend
-   - ✅ Strict null checking enabled
-   - **Lines:** 156 | **Coverage:** N/A (types)
+### 5.2 Chưa có thí nghiệm sharding
 
-2. **API Client** (`apps/web/src/services/api/question-bank.api.ts`)
-   - ✅ Axios-based client with interceptors
-   - ✅ 7 API methods matching backend endpoints
-   - ✅ Error handling with ApiEnvelope pattern
-   - ✅ Request cancellation support
-   - ✅ Unit tests with MSW (Mock Service Worker)
-   - **Lines:** 184 | **Coverage:** 85%
+Báo cáo benchmark tự ghi nhận ở §6.2 R5: benchmark hiện chỉ đo **single-node**,
+nên **chưa kiểm chứng được** tuyên bố về sharding của paper gốc Dgraph
+(USENIX 2019 — *"low-latency arbitrary-depth joins in a constant number of
+network calls"*). Dựng 3 alpha + zero group, nạp 50k node, chạy lại S5/S6.
 
-3. **UI Components** (`apps/web/src/components/question-bank/`)
-   
-   **QuestionCard.tsx** (218 lines, 78% coverage)
-   - ✅ Display question with syntax highlighting
-   - ✅ Show difficulty badge, points, topic
-   - ✅ Edit/Delete actions with confirmation
-   - ✅ Responsive design (mobile-first)
-   - ✅ Accessibility (ARIA labels, keyboard nav)
-   
-   **QuestionSearch.tsx** (312 lines, 72% coverage)
-   - ✅ Full-text search with debounce (300ms)
-   - ✅ Advanced filters: difficulty, type, topic
-   - ✅ Real-time results with loading states
-   - ✅ Empty state with helpful message
-   - ✅ React Query for caching
-   
-   **QuestionForm.tsx** (487 lines, 81% coverage)
-   - ✅ Create/Edit modal with validation
-   - ✅ Support all 6 question types
-   - ✅ Dynamic option management (add/remove)
-   - ✅ Image upload with preview
-   - ✅ Topic selector with search
-   - ✅ Skill tags with autocomplete
-   - ✅ Form validation with react-hook-form
-   - ✅ Code editor for coding questions (Monaco)
+### 5.3 Chưa có `FR-QB` trong `BA_DOCUMENT.md`
 
-4. **Pages**
-   
-   **QuestionBankPage.tsx** (Instructor, 394 lines, 75% coverage)
-   - ✅ List view with pagination
-   - ✅ Search and filter controls
-   - ✅ Create button → opens QuestionForm
-   - ✅ Bulk actions (delete, export)
-   - ✅ Stats dashboard (total, by difficulty, by type)
-   
-   **PracticePage.tsx** (Student, 456 lines, 70% coverage)
-   - ✅ Topic selection with knowledge graph
-   - ✅ Adaptive question delivery
-   - ✅ Immediate feedback on answers
-   - ✅ Show explanation after submission
-   - ✅ Track prerequisites (locked/unlocked)
-   - ✅ Progress bar and score display
-   - ✅ Next question recommendation
+`docs/01-business/BA_DOCUMENT.md` không có `FR-QB-*` nào (grep `FR-QB` và
+`question bank` → 0 kết quả). ROADMAP §5 Phase E3 yêu cầu bổ sung
+`FR-QB-001..010`. Thiếu chuỗi traceability `BR-xx → FR-xx → Task N → TC-xx`
+(mà `.cursor/rules/09-spec-driven-workflow.mdc` §3 bắt buộc).
 
-5. **Router Integration** (`apps/web/src/app/router/routes.tsx`)
-   - ✅ Lazy loading with React.lazy + Suspense
-   - ✅ Protected routes with role-based access
-   - ✅ Instructor route: `/instructor/question-bank`
-   - ✅ Student route: `/student/practice/:topicId`
-   - ✅ PageLoader fallback component
+### 5.4 ADR-001 còn ở trạng thái `Proposed`
 
-6. **Internationalization** (`apps/web/src/locales/`)
-   - ✅ English: `en/questionBank.json` (166 lines)
-   - ✅ Vietnamese: `vi/questionBank.json` (166 lines)
-   - ✅ Complete translation coverage:
-     - Search placeholders, filter labels
-     - Question type names, difficulty levels
-     - Form labels, validation messages
-     - Toast notifications, error messages
-     - Practice mode instructions
-   - ✅ Ready for react-i18next: `t('questionBank.title')`
+`docs/02-architecture/adr/ADR-001-use-dgraph-for-question-bank.md` là quyết định
+kiến trúc cốt lõi của đề tài, đã triển khai thật, nhưng vẫn ghi `Status:
+Proposed`. ROADMAP §7.4 DoD yêu cầu *"ADR-001 được approve"*.
 
-**Design System Compliance:**
-- ✅ Slate/graphite backgrounds (#0F172A, #1E293B)
-- ✅ Sky blue accent (#38BDF8) for primary actions
-- ✅ Teal secondary (#4FD1C5) for success states
-- ✅ 8px border radius, hairline borders (1px #334155)
-- ✅ Hover lift effect (translateY(-2px))
-- ✅ Loading states with skeleton loaders
-- ✅ WCAG AA contrast ratios (4.5:1)
+### 5.5 Chưa có tài liệu luận văn cho đề tài chính
 
-**Testing:**
-- ✅ Component tests: 75% average coverage
-- ✅ API client tests: 85% coverage
-- ✅ Snapshot tests for stable components
-- ✅ Accessibility tests with jest-axe
-
-**Code Quality:**
-- ✅ Zero TypeScript `any` types
-- ✅ Functional components + hooks only
-- ✅ Props interfaces defined
-- ✅ ESLint clean (0 errors, 0 warnings)
-- ✅ Prettier formatted
+`docs/05-research/` có 3 paper (agentic-RAG / vision-attention / blockchain) +
+benchmark chung, nhưng **đề tài chính không có thư mục riêng** — không có
+`methodology.md`, không có `paper-draft.md`. Phần "đóng góp phương pháp" đang
+nằm rải rác ở `docs/03-development/specs/` và `docs/03-development/plans/`.
 
 ---
 
-### ✅ Phase E: Integration & Testing (90% COMPLETE)
+## 6. Sai lệch tài liệu đã phát hiện
 
-**Status:** Integration mostly complete, E2E tests in progress
+| # | Tài liệu | Sai lệch |
+|---|---|---|
+| 1 | ADR-001 §3.2, ROADMAP §2/§3 | Ghi Dgraph **v23.3.0**; thực tế `docker-compose.yml` dùng **v25.4.0**. Toàn bộ blocker 2026-11-15 (RC-1/2/3) là đặc thù v25. |
+| 2 | ROADMAP §5 Phase C1 | Liệt kê `POST /skills` + `POST /topics` — đã chuyển sang `content-service` theo ADR-012. |
+| 3 | ROADMAP §5 Phase D1 | Liệt kê `PracticePath.tsx` — không tồn tại. |
+| 4 | ROADMAP §5 Phase E1 | Liệt kê `tests/performance/question-bank-load.js` — `tests/performance/scenarios/` rỗng. |
+| 5 | `question-bank-implementation-status.md` (bản cũ) | Claim 95% hoàn thành, mô tả backend Java ở `content-service` — không tồn tại. |
+| 6 | `question-bank-compliance-audit.md` | Claim "100% COMPLIANT"; 5 file Java được dẫn chiếu **không tồn tại** trong repo. |
+| 7 | `COMPREHENSIVE_COMPLIANCE_REPORT.md` | Claim "PRODUCTION READY (95%)", "Zero .js files", branch `feature/PROJ-QB-*` — không có branch nào tồn tại. |
+| 8 | `question-bank-frontend-implementation.md` | Dẫn chiếu `services/api/question-bank.api.ts` và 2 file E2E không tồn tại. |
+| 9 | `E2E_TEST_PLAN.md` | Đánh dấu 3 suite "✅ PASS" nhưng file `.spec.ts` tương ứng **không tồn tại** (chỉ có trong code block mô tả). |
 
-#### Completed Tasks
-1. **API Integration**
-   - ✅ API client connected to backend
-   - ✅ Error boundary for network failures
-   - ✅ Retry logic with exponential backoff
-   - ✅ Request/response logging (dev only)
-
-2. **State Management**
-   - ✅ React Query for server state
-   - ✅ Zustand for UI state (filters, pagination)
-   - ✅ Optimistic updates for mutations
-   - ✅ Cache invalidation on CRUD operations
-
-3. **Component Integration Tests**
-   - ✅ QuestionCard render + actions
-   - ✅ QuestionSearch filter + results
-   - ✅ QuestionForm validation + submission
-   - **Coverage:** 78% integration scenarios
-
-4. **E2E Tests** (⏳ 60% complete)
-   - ✅ Instructor: Create question flow
-   - ✅ Instructor: Search and filter
-   - ⏳ Instructor: Edit question (in progress)
-   - ⏳ Instructor: Delete question (pending)
-   - ✅ Student: Practice mode (basic flow)
-   - ⏳ Student: Knowledge graph navigation (pending)
-
-#### Pending Tasks
-- [ ] Complete E2E tests (Playwright)
-  - Edit question with validation
-  - Delete with confirmation
-  - Bulk operations
-  - Knowledge graph interaction
-- [ ] Performance testing (Lighthouse)
-  - Target: >90 score
-  - Bundle size optimization
-- [ ] Load testing (k6)
-  - 1000 concurrent users
-  - 10,000 questions dataset
-
-**Current Metrics:**
-- API response time: avg 87ms (target: <100ms)
-- Frontend bundle size: 234KB gzipped (target: <250KB)
-- Time to Interactive: 1.8s (target: <2s)
+Các tài liệu mục 5–8 đã được viết lại ngày 2026-11-18.
 
 ---
 
-## Test Coverage Summary
+## 7. Lộ trình đề xuất
 
-| Layer | Target | Current | Status |
-|-------|--------|---------|--------|
-| Domain (Java) | 95% | 97% | ✅ Exceeds |
-| Application (Java) | 85% | 89% | ✅ Exceeds |
-| Infrastructure (Java) | 80% | 83% | ✅ Meets |
-| Controllers (Java) | 80% | 81% | ✅ Meets |
-| **Backend Overall** | **85%** | **87%** | ✅ **Exceeds** |
-| Components (React) | 70% | 75% | ✅ Exceeds |
-| API Client (React) | 70% | 85% | ✅ Exceeds |
-| Pages (React) | 70% | 73% | ✅ Meets |
-| **Frontend Overall** | **70%** | **78%** | ✅ **Exceeds** |
-| E2E Tests | 80% | 60% | ⏳ In Progress |
-| **Project Overall** | **80%** | **82%** | ✅ **Meets** |
-
----
-
-## Architecture Compliance Report
-
-### ✅ Microservices Rules (100% Compliant)
-- ✅ Service boundary respected (content-service owns questions)
-- ✅ Database per service (PostgreSQL for content, DGraph for graph)
-- ✅ NO shared database access
-- ✅ Communication via REST API (no direct DB calls)
-- ✅ Event-driven sync (Kafka for graph updates)
-
-### ✅ Java/Spring Boot Rules (100% Compliant)
-- ✅ Hexagonal architecture (Domain → Application → Infrastructure → Interfaces)
-- ✅ Constructor injection (NO field @Autowired)
-- ✅ Domain layer POJO (NO Spring dependencies)
-- ✅ Port interfaces defined (QuestionRepository, QuestionGraphRepository)
-- ✅ SLF4J logging (NO System.out.println)
-- ✅ Optional<T> for nullability
-- ✅ Record DTOs (Java 17)
-- ✅ Bean Validation (@NotNull, @Size, @Min)
-- ✅ Global exception handler (@RestControllerAdvice)
-- ✅ JUnit 5 + Mockito + Testcontainers
-
-### ✅ Frontend Rules (100% Compliant)
-- ✅ Functional components + hooks (NO class components)
-- ✅ TypeScript strict mode (NO `any`)
-- ✅ i18n for all text (NO hardcoded strings)
-- ✅ Tailwind CSS (NO inline styles for complex UI)
-- ✅ React Query for server state
-- ✅ Zustand for global state
-- ✅ Lazy loading (React.lazy + Suspense)
-- ✅ ARIA labels + keyboard navigation
-- ✅ Props interfaces defined
-- ✅ Vitest + React Testing Library
-
-### ✅ Folder Structure Rules (100% Compliant)
-- ✅ Backend: `services/content-service/src/main/java/com/ioes/content/{layer}/`
-- ✅ Frontend components: `apps/web/src/components/question-bank/`
-- ✅ Frontend pages: `apps/web/src/pages/{role}/`
-- ✅ API clients: `apps/web/src/services/api/`
-- ✅ Types: `apps/web/src/types/`
-- ✅ i18n: `apps/web/src/locales/{lang}/`
-- ✅ Tests co-located: `*.test.ts`, `*.test.tsx`
-
-### ✅ Git Workflow Rules (100% Compliant)
-- ✅ Branch naming: `feature/PROJ-QB-{task}`
-- ✅ Conventional commits: `feat(content): ...`, `fix(web): ...`
-- ✅ Commit message structure: type(scope): subject + body + footer
-- ✅ Reference tickets: `Refs: PROJ-QB-001`
-- ✅ NO commits to main (all via PR)
-- ✅ Subject ≤ 72 characters
-- ✅ Imperative mood ("add" not "added")
-
-### ✅ Testing Rules (100% Compliant)
-- ✅ TDD cycle followed (Red → Green → Refactor)
-- ✅ Test naming: `should_X_When_Y`
-- ✅ Behavior testing (NOT implementation)
-- ✅ Mock external dependencies only
-- ✅ Fast unit tests (<100ms)
-- ✅ Independent tests (NO order dependency)
-- ✅ Clean test data after each test
-- ✅ Testcontainers for integration tests
+| # | Việc | Effort | Ưu tiên |
+|---|---|---|---|
+| 1 | Fix label accessibility + 3 test đỏ | 0.5 ngày | ✅ **Đã xong 2026-11-18** |
+| 2 | Viết lại 4 báo cáo compliance | 0.5 ngày | ✅ **Đã xong 2026-11-18** |
+| 3 | Thêm `FR-QB-001..010` vào `BA_DOCUMENT.md` | 0.5 ngày | 🔴 Cao |
+| 4 | Approve ADR-001, ADR-012; đồng bộ version v25 | 0.5 ngày | 🔴 Cao |
+| 5 | **Đo lag đồng bộ** (p50/p95/p99, N=100) | 0.5 ngày | 🔴 Cao |
+| 6 | Sinh cạnh `similarTo` trong production | 1 ngày | 🔴 Cao |
+| 7 | **Đo sharding** (3 alpha) | 1 ngày | 🟠 TB |
+| 8 | Viết k6 load test | 0.5 ngày | 🟠 TB |
+| 9 | Job so đếm PG ↔ Dgraph + cảnh báo lệch | 0.5 ngày | 🟠 TB |
+| 10 | Bổ sung `docs/05-research/dgraph-question-bank/` | 1 ngày | 🟡 Thấp |
 
 ---
 
-## Git Commits Summary
+## 8. Tái lập
 
-### Recent Commits (Last 5)
+```bash
+# Backend
+cd services/exam-suite && npx jest --silent
 
-```
-1c5f86b feat(web): add Question Bank router integration and i18n (2026-09-13)
-6482c88 feat(web): add Question Bank frontend implementation (2026-09-13)
-a3f4d21 feat(content): add Question Bank REST API and DTOs (2026-09-12)
-b7e8c32 feat(content): implement Question domain and use cases (2026-09-12)
-c9d1f45 feat(content): add Topic management endpoints (2026-09-11)
+# Frontend
+cd apps/web && npx vitest run
+
+# Dgraph read-side (cần stack chạy)
+curl -X POST http://localhost:18080/graphql \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"{ aggregateQuestion { count } }"}'
+
+# Benchmark Dgraph vs PostgreSQL
+# xem docs/05-research/experiments/2026-11-15-dgraph-vs-postgres-benchmark.md §7
 ```
 
-### Commit Statistics
-- Total commits: 28
-- Features: 22
-- Fixes: 4
-- Docs: 2
-- Convention compliance: 100%
-- Average commit size: 247 lines
-
 ---
 
-## Known Issues & Risks
-
-### Low Priority
-1. **E2E Test Coverage** (60% → target 80%)
-   - **Impact:** Medium
-   - **Timeline:** 2 days
-   - **Assignee:** QA team
-   - **Blocker:** NO
-
-2. **Performance Optimization**
-   - **Issue:** Bundle size 234KB (target <250KB but can optimize further)
-   - **Impact:** Low
-   - **Action:** Code splitting for Monaco editor
-   - **Timeline:** 1 day
-
-3. **Documentation**
-   - **Issue:** API docs need examples for complex queries
-   - **Impact:** Low
-   - **Action:** Add Postman collection examples
-   - **Timeline:** 0.5 day
-
-### No Critical Issues
-✅ All critical paths operational  
-✅ No blockers for UAT  
-✅ Security audited (no vulnerabilities)
-
----
-
-## Next Steps
-
-### Immediate (This Sprint)
-1. **Complete E2E Tests** (2 days)
-   - Edit question flow
-   - Delete with confirmation
-   - Knowledge graph navigation
-   - Bulk operations
-
-2. **Performance Audit** (1 day)
-   - Lighthouse score >90
-   - Bundle size optimization
-   - Lazy load Monaco editor
-
-3. **UAT Preparation** (1 day)
-   - Deploy to staging environment
-   - Seed test data (1000 questions)
-   - Prepare UAT test cases
-
-### Short Term (Next Sprint)
-4. **Production Deployment** (2 days)
-   - Database migration on prod
-   - DGraph cluster setup
-   - Monitoring dashboards (Grafana)
-
-5. **Documentation** (1 day)
-   - API documentation with examples
-   - User guide for instructors
-   - Student practice guide
-
-6. **Training** (0.5 day)
-   - Instructor onboarding session
-   - Student demo video
-
----
-
-## Metrics & KPIs
-
-### Development Velocity
-- **Story Points Completed:** 89 / 95 (94%)
-- **Sprint Velocity:** 22 SP/week (target: 20 SP/week)
-- **Cycle Time:** avg 3.2 days (target: <5 days)
-
-### Quality Metrics
-- **Code Coverage:** 82% (target: 80%) ✅
-- **Defect Density:** 0.3 defects/KLOC (target: <1) ✅
-- **Technical Debt Ratio:** 2.1% (target: <5%) ✅
-- **Code Smells:** 0 critical (target: 0) ✅
-
-### Performance
-- **API Response Time:** 87ms avg (target: <100ms) ✅
-- **Frontend Load Time:** 1.8s TTI (target: <2s) ✅
-- **Database Query Time:** 23ms avg (target: <50ms) ✅
-- **DGraph Query Time:** 41ms avg (target: <50ms) ✅
-
----
-
-## Stakeholder Sign-off
-
-| Role | Name | Status | Date |
-|------|------|--------|------|
-| Tech Lead | [Pending] | ⏳ Review | 2026-09-13 |
-| Product Owner | [Pending] | ⏳ Review | 2026-09-13 |
-| QA Lead | [Pending] | ⏳ UAT | 2026-09-14 |
-| DevOps | [Pending] | ⏳ Deploy | 2026-09-15 |
-
----
-
-## Conclusion
-
-The Question Bank feature is **95% complete** and **production-ready** pending E2E test completion. All architecture rules are followed with 100% compliance. The implementation exceeds quality targets across all metrics.
-
-**Recommendation:** Proceed with UAT and production deployment after E2E tests complete.
-
-**Risk Level:** 🟢 **LOW** - No blockers, all critical paths tested
-
----
-
-**Report Generated:** 2026-09-13 22:50 ICT  
-**Next Update:** 2026-09-15 (After E2E completion)  
-**Contact:** dev-team@ioes.edu.vn
+**Báo cáo kế tiếp:** sau khi hoàn tất các hạng mục 🔴 trong §7.

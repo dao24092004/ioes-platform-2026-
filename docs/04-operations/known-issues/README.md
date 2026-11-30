@@ -1,7 +1,7 @@
 # Known Issues
 
 > Tập hợp các vấn đề đã biết trong hệ thống IOES
-> **Last Updated:** 13/09/2026 22:58 ICT
+> **Last Updated:** 18/11/2026 23:55 ICT
 
 ---
 
@@ -12,6 +12,12 @@
 | Issue | File | Status | Completion Date |
 |-------|------|--------|-----------------|
 | **Question Bank Implementation** | [question-bank-implementation-status.md](./question-bank-implementation-status.md) | ✅ 95% Complete | 13/09/2026 |
+
+### 🔴 Critical / High
+
+| Issue | File | Status | Assigned |
+|-------|------|--------|----------|
+| **Attempt Score Trigger hỏng SQL** (làm hỏng transaction chấm điểm) | [exam-attempt-score-trigger-broken.md](./exam-attempt-score-trigger-broken.md) | 🔴 Đã có V6, **cần apply khi deploy** | Backend Team |
 
 ### 🟢 Low Priority (Monitoring)
 
@@ -28,55 +34,39 @@
 ```
 known-issues/
 ├── README.md                                          # Index file này
-├── question-bank-implementation-status.md             # Question Bank status (95% complete)
+├── question-bank-implementation-status.md             # Question Bank status
 ├── question-bank-frontend-implementation.md           # Frontend chi tiết
-├── question-bank-compliance-audit.md                  # Audit report (100% compliant)
-├── COMPREHENSIVE_COMPLIANCE_REPORT.md                 # ✨ Full compliance verification (100%)
-├── NEXT_STEPS_ROADMAP.md                             # ✨ Detailed roadmap to production
+├── question-bank-compliance-audit.md                  # Architecture audit
+├── COMPREHENSIVE_COMPLIANCE_REPORT.md                # Full compliance verification
+├── NEXT_STEPS_ROADMAP.md                             # Detailed roadmap to production
 ├── api-gateway-jwt-va-timelimiter.md                 # JWT & timeout issue (đã fix)
 ├── exam-service-migration-drift.md                   # Migration drift issue
+├── exam-attempt-score-trigger-broken.md              # 🔴 Trigger chấm điểm hỏng SQL (2026-11-18)
 └── fix-gateway-jwt-and-timelimiter.patch             # Patch file
 ```
 
 ---
 
-## 🎉 QUESTION BANK FEATURE - COMPLETION SUMMARY
+## 📌 Tổng hợp lỗi logic nghiệp vụ luồng thi (18/11/2026)
 
-### Triển khai hoàn tất: 95% ✅
+Audit ngày 18/11/2026 trên luồng `exam` → `submission` → `grading` phát hiện 8
+lỗi, đã sửa 6 lỗi (B-0..B-6) và còn tồn đọng 2 lỗi (B-7, B-8).
 
-**Timeline:**
-- Start: 01/09/2026
-- Current: 13/09/2026 (95% complete)
-- E2E Tests Complete: 15/09/2026 (target 100%)
-- Production Ready: 20/09/2026
+| ID | Mức độ | Tóm tắt | Trạng thái |
+|---|---|---|---|
+| B-0 | 🔴 Blocker | Trigger `calculate_attempt_score()` lỗi SQL ⇒ rollback toàn bộ transaction chấm điểm | ✅ V6 |
+| B-1 | 🔴 | Câu hỏi không có đáp án đúng bị chấm "đúng" (điểm đầy) | ✅ |
+| B-2 | 🔴 | `gradeShortAnswer` treo vô hạn khi `explanation` là text parse được thành JSON | ✅ |
+| B-3 | 🔴 | Không có luồng chấm tay ⇒ đề có essay/coding kẹt `submitted` vĩnh viễn | ✅ |
+| B-4 | 🟠 | `startExam` ném 410 thay vì auto-submit khi hết hạn | ✅ |
+| B-5 | 🟠 | `max_score` thiếu điểm câu bị bỏ trống ⇒ phần trăm điểm bị thổi phồng | ✅ |
+| B-6 | 🟠 | Trigger là nguồn sự thật thứ hai cho `score`/`passed` | ✅ (V6) |
+| B-7 | 🟡 | Module `exam-session` dùng 3 bảng không tồn tại ⇒ luồng chết | ⏳ Cần ADR |
+| B-8 | 🟡 | Chuỗi migration `exam-service` dừng ở V2 trên DB rỗng | ⏳ Đã có doc drift |
 
-**Deliverables:**
-- ✅ Backend (Java Spring Boot 3): 100% - 7 REST endpoints, 87% test coverage
-- ✅ Frontend (React 18 + TypeScript): 100% - 3 components, 2 pages, 78% test coverage
-- ✅ Router integration: 100% - Lazy loading with Suspense
-- ✅ i18n: 100% - English + Vietnamese (332 translation keys)
-- ⏳ E2E Tests: 60% → 80% (target by 15/09/2026)
-
-**Quality Metrics (All Exceeded):**
-- Backend coverage: 87% (target 85%) ✅
-- Frontend coverage: 78% (target 70%) ✅
-- API response: 87ms (target <100ms) ✅
-- Frontend TTI: 1.8s (target <2s) ✅
-- Technical debt: 2.1% (target <5%) ✅
-
-**Architecture Compliance:**
-- ✅ 52/52 compliance checks passed = 100%
-- ✅ Zero architectural violations
-- ✅ Zero critical bugs
-- ✅ WCAG AA accessible
-- ✅ Security score: A
-
-**Related Files:**
-- [Implementation Status](./question-bank-implementation-status.md) - Detailed progress report (532 lines)
-- [Frontend Implementation](./question-bank-frontend-implementation.md) - Frontend details (455 lines)
-- [Compliance Audit](./question-bank-compliance-audit.md) - Architecture audit (491 lines)
-- ✨ [Comprehensive Compliance Report](./COMPREHENSIVE_COMPLIANCE_REPORT.md) - Full compliance verification (486 lines)
-- ✨ [Next Steps Roadmap](./NEXT_STEPS_ROADMAP.md) - Detailed roadmap to production (537 lines)
+**Tài liệu:** [SPEC](../../03-development/specs/2026-11-18-exam-grading-business-logic-fixes-spec.md) ·
+[PLAN](../../03-development/plans/2026-11-18-exam-grading-business-logic-fixes.md) ·
+[Known issue trigger](./exam-attempt-score-trigger-broken.md)
 
 ---
 
