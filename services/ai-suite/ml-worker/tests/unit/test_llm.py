@@ -69,11 +69,12 @@ def test_unknown_provider_raises(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(
     ("provider", "expected"),
-    [("mock", "mock"), ("gemini", "gemini-3.6-flash")],
+    [("mock", "mock"), ("gemini", "gemini-3.6-flash"), ("anthropic", "deepseek-v4.1-flash-1017")],
 )
 def test_active_model_name(monkeypatch: pytest.MonkeyPatch, provider: str, expected: str) -> None:
     monkeypatch.setenv("LLM_PROVIDER", provider)
     monkeypatch.setenv("GEMINI_MODEL", "gemini-3.6-flash")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "deepseek-v4.1-flash-1017")
 
     assert llm.active_model_name() == expected
 
@@ -91,3 +92,118 @@ def test_max_tokens_leaves_room_for_reasoning(
     monkeypatch.setenv("GEMINI_API_KEY", "khoa-gia-de-test")
 
     assert llm.get_chat_model().max_tokens >= 800
+
+
+# ---------------------------------------------------------------------------
+# Provider anthropic (proxy 1gw.gwai.cloud — endpoint /v1/messages)
+# ---------------------------------------------------------------------------
+
+
+def test_anthropic_without_key_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+
+    with pytest.raises(llm.LlmNotConfiguredError, match="ANTHROPIC_API_KEY"):
+        llm.get_chat_model()
+
+
+def test_anthropic_without_base_url_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "khoa-gia-de-test")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "")
+
+    with pytest.raises(llm.LlmNotConfiguredError, match="ANTHROPIC_BASE_URL"):
+        llm.get_chat_model()
+
+
+def test_anthropic_without_model_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "khoa-gia-de-test")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://1gw.gwai.cloud")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "")
+
+    with pytest.raises(llm.LlmNotConfiguredError, match="ANTHROPIC_MODEL"):
+        llm.get_chat_model()
+
+
+def test_anthropic_uses_messages_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Proxy chỉ phục vụ /v1/messages, nên base URL phải trỏ đúng host.
+
+    Nếu cấu hình base URL kèm hậu tố `/v1` (kiểu OpenAI-compatible) thì SDK
+    sẽ dựng thành `/v1/v1/messages` và server trả 404.
+    """
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "khoa-gia-de-test")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://1gw.gwai.cloud")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "deepseek-v4.1-flash-1017")
+
+    model = llm.get_chat_model()
+
+    assert model.model == "deepseek-v4.1-flash-1017"
+    assert str(model.anthropic_api_url).rstrip("/") == "https://1gw.gwai.cloud"
+    # Anthropic bắt buộc có max_tokens — client phải tự đặt, không được để
+    # SDK tự suy ra vì gateway là proxy, không phải Anthropic thật.
+    assert model.max_tokens is not None and model.max_tokens > 0
+
+
+# ---------------------------------------------------------------------------
+# text_of — đọc nội dung mô hình bất kể provider trả về kiểu gì
+# ---------------------------------------------------------------------------
+
+
+def test_text_of_plain_string() -> None:
+    class Fake:
+        content = "  xin chào  "
+
+    assert llm.text_of(Fake()) == "xin chào"
+
+
+def test_text_of_anthropic_content_blocks() -> None:
+    """Anthropic trả ``content`` là list block, không phải chuỗi.
+
+    Đọc bằng ``str(message.content)`` sẽ ra chuỗi repr ⇒ mọi so khớp
+    "bắt đầu bằng CO" đều hỏng trong im lặng.
+    """
+
+    class Fake:
+        content = [
+            {"type": "thinking", "thinking": "suy luận nội bộ", "signature": "abc"},
+            {"type": "text", "text": "CO"},
+        ]
+
+    assert llm.text_of(Fake()) == "CO"
+
+
+def test_text_of_skips_thinking_blocks() -> None:
+    """Block "thinking" là suy luận nội bộ, không phải câu trả lời."""
+
+    class Fake:
+        content = [
+            {"type": "thinking", "thinking": "đang suy nghĩ về box model"},
+            {"type": "text", "text": "content, padding, border, margin"},
+        ]
+
+    result = llm.text_of(Fake())
+
+    assert result == "content, padding, border, margin"
+    assert "đang suy nghĩ" not in result
+
+
+def test_text_of_joins_multiple_text_blocks() -> None:
+    class Fake:
+        content = [
+            {"type": "text", "text": "dòng một"},
+            {"type": "text", "text": "dòng hai"},
+        ]
+
+    assert llm.text_of(Fake()) == "dòng một\ndòng hai"
+
+
+def test_text_of_missing_content_is_empty() -> None:
+    class Fake:
+        content = None
+
+    assert llm.text_of(Fake()) == ""
+    assert llm.text_of(object()) == ""

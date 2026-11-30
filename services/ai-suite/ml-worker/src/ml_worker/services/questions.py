@@ -45,7 +45,7 @@ from ml_worker.schemas.questions import (
     QuestionType,
 )
 from ml_worker.schemas.rag import TokenUsage
-from ml_worker.services.llm import active_model_name, get_chat_model
+from ml_worker.services.llm import active_model_name, get_chat_model, text_of
 
 # Dùng lại tầng truy xuất của chuỗi hỏi đáp thay vì viết bản song song — cùng
 # corpus, cùng ngưỡng, cùng cách mở rộng truy vấn. Hai tên có gạch dưới là
@@ -132,6 +132,18 @@ VERIFY_PROMPT = ChatPromptTemplate.from_messages(
 
 VERIFIED_MARKER = "CO"
 
+
+def _is_verified(verdict: str) -> bool:
+    """Phán định của mô hình có phải "đúng" không.
+
+    Bỏ dấu trước khi so sánh: prompt yêu cầu "CO" không dấu, nhưng mô hình
+    tiếng Việt vẫn có thể trả "CÓ" — thiếu dấu thì so khớp fail trong im lặng
+    và mọi câu bị loại với lý do sai.
+    """
+    from ml_worker.services.ingest import strip_diacritics
+
+    return strip_diacritics(verdict.strip().upper()).startswith(VERIFIED_MARKER)
+
 _RELEVANCE_SYSTEM = """Bạn kiểm tra học liệu có bàn về chủ đề được hỏi không.
 
 Trả lời DUY NHẤT một từ:
@@ -178,8 +190,8 @@ def _covers_topic(topic: str, context: str) -> bool:
         logger.warning("relevance_check_failed", error=str(exc))
         return True
 
-    verdict = str(getattr(message, "content", "")).strip().upper()
-    return verdict.startswith(VERIFIED_MARKER)
+    verdict = text_of(message).upper()
+    return _is_verified(verdict)
 
 
 def _format_context(documents: list[tuple[Document, float]]) -> str:
@@ -252,8 +264,8 @@ def _verify(draft: DraftQuestion, passage: str) -> bool:
         logger.warning("question_verification_failed", error=str(exc))
         return False
 
-    verdict = str(getattr(message, "content", "")).strip().upper()
-    return verdict.startswith(VERIFIED_MARKER)
+    verdict = text_of(message).upper()
+    return _is_verified(verdict)
 
 
 def generate(request: GenerateQuestionsRequest) -> GenerateQuestionsResponse:

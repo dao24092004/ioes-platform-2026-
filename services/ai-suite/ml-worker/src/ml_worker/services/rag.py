@@ -42,7 +42,7 @@ from ml_worker.schemas.rag import (
     RetrievedSource,
     TokenUsage,
 )
-from ml_worker.services.llm import active_model_name, get_chat_model
+from ml_worker.services.llm import active_model_name, get_chat_model, text_of
 
 logger = get_logger(__name__)
 
@@ -169,7 +169,7 @@ def expand_query(question: str) -> list[str]:
         logger.warning("query_expansion_failed", error=str(exc))
         return []
 
-    variants = _parse_expansion(str(getattr(message, "content", "")))
+    variants = _parse_expansion(text_of(message))
     variants = [v for v in variants if v.casefold() != question.casefold()]
     logger.info("query_expanded", original=question, variants=variants)
     return variants
@@ -259,7 +259,7 @@ def answer(question: str, top_k: int | None = None) -> RagQueryResponse:
 
     latency_ms = int((time.perf_counter() - started) * 1000)
     usage = _extract_usage(message)
-    raw_answer = str(message.content).strip()
+    raw_answer = text_of(message).strip()
 
     # Mô hình báo ngữ cảnh không đủ. Truy xuất có trả về đoạn, nhưng chúng không
     # chứa câu trả lời, nên không được coi là có căn cứ và không được đem trích

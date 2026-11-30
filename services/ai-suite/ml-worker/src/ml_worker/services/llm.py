@@ -14,6 +14,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from ioes_common import get_logger
+from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_openai import ChatOpenAI
@@ -30,6 +31,45 @@ MOCK_REPLY = (
 
 class LlmNotConfiguredError(RuntimeError):
     """Nhà cung cấp được chọn nhưng thiếu khoá API."""
+
+
+def text_of(message: object) -> str:
+    """Lấy phần TEXT của một AIMessage, bất kể provider trả về kiểu gì.
+
+    Vì sao cần:
+    - OpenAI/Gemini trả ``content`` là **chuỗi**.
+    - Anthropic (và proxy kiểu Anthropic) trả ``content`` là **danh sách block**:
+      ``[{"type": "thinking", ...}, {"type": "text", "text": "..."}]``.
+
+    Nếu đọc thẳng bằng ``str(message.content)`` thì với Anthropic sẽ ra chuỗi
+    repr của cả danh sách (``"[{'type': 'text', ...}]"``). Hậu quả: mọi so
+    khớp "trả lời bắt đầu bằng CO" đều hỏng, và câu trả lời RAG bị đóng gói
+    kèm khối suy luận của mô hình.
+
+    Vì vậy mọi chỗ đọc nội dung mô hình phải đi qua đây.
+    """
+    content = getattr(message, "content", None)
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+                continue
+            if not isinstance(block, dict):
+                continue
+            # Bỏ qua block "thinking" — đó là suy luận nội bộ của mô hình,
+            # không phải câu trả lời cho người dùng.
+            if block.get("type") != "text":
+                continue
+            text = block.get("text")
+            if isinstance(text, str):
+                parts.append(text)
+        return "\n".join(parts).strip()
+    return str(content).strip()
 
 
 def _gemini(temperature: float | None = None) -> ChatOpenAI:
@@ -63,6 +103,34 @@ def _openai(temperature: float | None = None) -> ChatOpenAI:
     )
 
 
+def _anthropic(temperature: float | None = None) -> BaseChatModel:
+    """Nhà cung cấp dùng giao thức Anthropic (``/v1/messages``).
+
+    Tách riêng khỏi nhánh OpenAI-compatible vì proxy như 1gw.gwai.cloud chỉ
+    phục vụ endpoint Anthropic cho một số model: gọi ``/v1/chat/completions``
+    với cùng key đó trả 403 ``model not allowed``.
+    """
+    settings = get_settings()
+    temperature = settings.llm_temperature if temperature is None else temperature
+    if not settings.anthropic_api_key:
+        raise LlmNotConfiguredError("LLM_PROVIDER=anthropic nhưng ANTHROPIC_API_KEY rỗng")
+    if not settings.anthropic_base_url:
+        raise LlmNotConfiguredError("LLM_PROVIDER=anthropic nhưng ANTHROPIC_BASE_URL rỗng")
+    if not settings.anthropic_model:
+        raise LlmNotConfiguredError("LLM_PROVIDER=anthropic nhưng ANTHROPIC_MODEL rỗng")
+
+    kwargs: dict[str, object] = {
+        "model": settings.anthropic_model,
+        "anthropic_api_key": settings.anthropic_api_key,
+        "anthropic_api_url": settings.anthropic_base_url,
+        "temperature": temperature,
+        "max_tokens": settings.anthropic_max_tokens,
+        "timeout": 90,
+        "max_retries": 2,
+    }
+    return ChatAnthropic(**kwargs)  # type: ignore[arg-type]
+
+
 def _mock(temperature: float | None = None) -> FakeListChatModel:
     """Mô hình giả, không gọi mạng. ``temperature`` nhận cho đủ giao diện.
 
@@ -90,6 +158,7 @@ def get_chat_model(temperature: float | None = None) -> BaseChatModel:
         "mock": _mock,
         "gemini": _gemini,
         "openai": _openai,
+        "anthropic": _anthropic,
     }
     build = builders.get(provider)
     if build is None:
@@ -111,4 +180,6 @@ def active_model_name() -> str:
         return settings.gemini_model
     if provider == "openai":
         return settings.openai_model
+    if provider == "anthropic":
+        return settings.anthropic_model
     return "mock"

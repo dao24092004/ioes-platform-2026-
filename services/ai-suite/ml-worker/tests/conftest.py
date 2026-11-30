@@ -12,7 +12,14 @@ def isolate_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     Thiếu cái này thì test đỏ hay xanh tuỳ máy: máy có GEMINI_API_KEY sẽ gọi
     mạng thật, máy không có thì không.
     """
-    for key in ("LLM_PROVIDER", "GEMINI_API_KEY", "OPENAI_API_KEY"):
+    for key in (
+        "LLM_PROVIDER",
+        "GEMINI_API_KEY",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_MODEL",
+    ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     get_settings.cache_clear()

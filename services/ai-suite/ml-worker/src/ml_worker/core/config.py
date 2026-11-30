@@ -37,7 +37,7 @@ class MLSettings(BaseServiceSettings):
     milvus_collection: str = "course_embeddings"
 
     # LLM. `mock` khong goi mang, dung cho test va khi chua co API key.
-    llm_provider: str = "mock"  # mock | gemini | openai
+    llm_provider: str = "mock"  # mock | gemini | openai | anthropic
     llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
 
     # Gemini phoi endpoint tuong thich OpenAI nen dung chung client.
@@ -47,6 +47,17 @@ class MLSettings(BaseServiceSettings):
     # chi 20 request/ngay, khong du de vua phat trien vua demo. Dong
     # flash-lite rong hon nhieu va du cho khoi luong cua US-017.
     gemini_model: str = "gemini-3.5-flash-lite"
+
+    # Anthropic-compatible (endpoint /v1/messages). Dung cho proxy
+    # 1gw.gwai.cloud: key cua proxy chan model theo danh sach, va endpoint
+    # OpenAI (/v1/chat/completions) cua proxy tra 403 "model not allowed"
+    # cho key DeepSeek — key do chi chay duoc qua /v1/messages.
+    anthropic_api_key: str = ""
+    anthropic_base_url: str = ""
+    anthropic_model: str = ""
+    # Do gateway la proxy, max_tokens phai tu dat: Anthropic bat buoc gui
+    # max_tokens, khong co gia tri mac dinh.
+    anthropic_max_tokens: int = Field(default=1200, ge=256, le=8192)
 
     # ADR-008: openai/azure API keys phải load từ env, không default trong code.
     openai_api_key: str = ""  # set via env OPENAI_API_KEY
